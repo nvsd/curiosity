@@ -10,11 +10,8 @@ export default defineConfig({
   design: {
     theme: "dark",
     page: 0,
-    text: { xs: 12, sm: 13, md: 15, lg: 19, xl: 26 },
-    // Concentric corner geometry:
-    //   lg (22) with 14px padding -> sm (8) inner corners
-    //   md (14) with 6px padding  -> sm (8) inner keycaps
-    radius: { sm: 8, md: 14, lg: 22 },
+    text: { xs: 12, sm: 14, md: 16, lg: 20, xl: 28 },
+    radius: { sm: 6, md: 8, lg: 12 },
     color: {
       background: { light: 0xe2e2dc, dark: 0x0e0f11 },
       surfaceLow: { light: 0xd6d6cf, dark: 0x070809 },

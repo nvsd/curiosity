@@ -4,59 +4,41 @@ import type { SubtitleLine, TimedWord } from "../subtitles";
 export interface SubtitlesProps {
   line: SubtitleLine | undefined;
   atMs: number;
-  isPlaying: boolean;
-  isOver: boolean;
-  hasNextBeat: boolean;
-  onContinue: () => void;
+  isLarge: boolean;
+  /** What Space does now, when the lesson waits for people. */
+  prompt: string | undefined;
+  onPrompt: () => void;
 }
 
-function renderWord(word: TimedWord, atMs: number, isPlaying: boolean, isLast: boolean) {
-  const isNow = atMs >= word.start && atMs <= word.end + 80;
-  const isSpoken = atMs > word.end + 80;
-  const spacer = isLast ? "" : " ";
-
-  if (isNow) {
-    return (
-      <Text key={word.index} color="text" weight="bold">
-        {`${word.display}${spacer}`}
-      </Text>
-    );
-  }
-  if (isSpoken || !isPlaying) {
-    return (
-      <Text key={word.index} color="text" weight={word.strong ? "bold" : undefined}>
-        {`${word.display}${spacer}`}
-      </Text>
-    );
-  }
-  return (
-    <Text key={word.index} color="muted">
-      {`${word.display}${spacer}`}
-    </Text>
-  );
+/** Only the color changes while a word is spoken. Another weight would make the line move. */
+function inkOf(word: TimedWord, next: TimedWord | undefined, atMs: number): "muted" | "accent" | "text" {
+  if (atMs < word.start) return "muted";
+  return atMs <= word.end + 80 && !(next && atMs >= next.start) ? "accent" : "text";
 }
 
-/** Clean floating cinema subtitles seated directly beneath the OLED viewport inside the hardware deck. */
-export function Subtitles({ line, atMs, isPlaying, isOver, hasNextBeat, onContinue }: SubtitlesProps) {
-  if (isOver) {
+export function Subtitles({ line, atMs, isLarge, prompt, onPrompt }: SubtitlesProps) {
+  if (prompt) {
     return (
-      <Stack align="center" padding={{ x: "sm", y: "xs" }} width="fill">
-        <Press label={hasNextBeat ? "NEXT PART  [SPACE]" : "FINISH  [SPACE]"} variant="outline" onPress={onContinue} />
+      <Stack gap="sm" align="center" width="fill">
+        <Press label={prompt} color="accent" onPress={onPrompt} />
+        <Text size="xs" color="muted">
+          or press Space
+        </Text>
       </Stack>
     );
   }
-
+  if (!line || line.words.length === 0) return null;
   return (
-    <Stack align="center" padding={{ x: "sm", y: "xs" }} width="fill">
-      {line && line.words.length > 0 ? (
-        <Text size="lg" role="status">
-          {line.words.map((w, idx) => renderWord(w, atMs, isPlaying, idx === line.words.length - 1))}
+    <Stack align="center" width="fill">
+      <Stack width="fill" maxWidth={isLarge ? 920 : 640}>
+        <Text size={isLarge ? "xl" : "lg"} align="center" role="status">
+          {line.words.map((word, i) => (
+            <Text key={word.index} color={inkOf(word, line.words[i + 1], atMs)} weight={word.strong ? "bold" : undefined}>
+              {i === line.words.length - 1 ? word.display : `${word.display} `}
+            </Text>
+          ))}
         </Text>
-      ) : (
-        <Text size="sm" color="muted" mono>
-          PRESS SPACE TO PLAY
-        </Text>
-      )}
+      </Stack>
     </Stack>
   );
 }

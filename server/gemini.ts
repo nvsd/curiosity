@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import type { MotionScene } from "../src/motion";
 import { parseOffsetMs, type RawWordTiming } from "./align";
+import { type PartialBook, readPartialBook } from "./partial";
 
 export interface ResearchedChapter {
   number: number;
@@ -261,6 +262,7 @@ async function streamNeonJson<T>(
   input: string,
   schema: Record<string, unknown>,
   onThought: (thoughtLog: string) => void,
+  onJson?: (jsonText: string) => void,
 ): Promise<T> {
   const stream = await ai.interactions.create({
     model: PLAN_MODEL,
@@ -281,6 +283,7 @@ async function streamNeonJson<T>(
   let thoughtLog = "";
   let jsonText = "";
   let lastEmit = 0;
+  let lastJsonEmit = 0;
 
   const emitThought = (force = false) => {
     const now = Date.now();
@@ -301,7 +304,13 @@ async function streamNeonJson<T>(
           emitThought(true);
         }
       } else if (event.delta.type === "text" && event.delta.text) {
+        // The answer starts, so the thoughts are complete.
+        if (!jsonText) emitThought(true);
         jsonText += event.delta.text;
+        if (onJson && Date.now() - lastJsonEmit >= 220) {
+          lastJsonEmit = Date.now();
+          onJson(jsonText);
+        }
       }
     }
   }
@@ -315,6 +324,7 @@ export async function researchBookWithNeon(
   ai: GoogleGenAI,
   query: string,
   onThought: (thoughtLog: string) => void,
+  onPlan: (plan: PartialBook) => void,
 ): Promise<ResearchedBook> {
   const prompt = `Research this book or topic using Google Search: "${query}".
 
@@ -322,7 +332,7 @@ If it is a real published book, look up its ACTUAL table of contents, real chapt
 
 Also extract a concise 3-5 term \`conceptGlossary\` of the book's canonical laws/terms so every chapter's motion graphics stay 100% consistent in terminology.`;
 
-  return streamNeonJson<ResearchedBook>(ai, prompt, BOOK_SCHEMA, onThought);
+  return streamNeonJson<ResearchedBook>(ai, prompt, BOOK_SCHEMA, onThought, (json) => onPlan(readPartialBook(json)));
 }
 
 export async function researchChapterWithNeon(

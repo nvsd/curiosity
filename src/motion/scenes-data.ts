@@ -1,7 +1,7 @@
 import { clamp, type Drawing, lerp } from "doomed";
 import type { TimedWord } from "../subtitles";
 import type { BarsScene, MatrixScene, Quadrant, StackScene } from "./grammar";
-import { cartoonSpring, drawModuleCard, drawOledChrome, OLED, resolveCueMs, smooth, toneColor, wrapLines } from "./primitives";
+import { cardHeight, cartoonSpring, drawModuleCard, drawKicker, INK, resolveCueMs, smooth, toneColor, wrapLines } from "./primitives";
 
 export function renderBars(
   shapes: Drawing[],
@@ -12,7 +12,7 @@ export function renderBars(
   durationMs: number,
   atMs: number,
 ): void {
-  drawOledChrome(shapes, width, height, scene.kicker || "", "METRICS", atMs);
+  drawKicker(shapes, width, scene.kicker);
 
   const n = scene.bars.length;
   const padX = 34;
@@ -25,10 +25,6 @@ export function renderBars(
   const rowH = Math.min(54, Math.floor(availH / Math.max(1, n)));
   const totalH = rowH * n;
   const startY = 52 + Math.round((availH - totalH) / 2);
-
-  for (const frac of [0.25, 0.5, 0.75, 1]) {
-    shapes.push({ box: true, x: trackX + Math.round(trackW * frac), y: startY - 6, width: 1, height: totalH + 10, color: OLED.border, alpha: 0.4 });
-  }
 
   const cues = scene.bars.map((b, idx) => {
     const enterMs = idx === 0 ? 0 : resolveCueMs(words, b.enterOn, Math.round((durationMs * 0.58 * idx) / Math.max(1, n - 1)));
@@ -56,7 +52,7 @@ export function renderBars(
       y: barY - (bar.sub ? 5 : 1),
       text: wrapLines(bar.label, Math.floor(labelW / 8), 1)[0] ?? bar.label,
       size: "sm",
-      color: isActive ? OLED.text : OLED.muted,
+      color: isActive ? INK.text : INK.muted,
       bold: isActive,
       alpha,
     });
@@ -66,14 +62,13 @@ export function renderBars(
         y: barY + 13,
         text: wrapLines(bar.sub, Math.floor(labelW / 7), 1)[0] ?? bar.sub,
         size: "xs",
-        color: OLED.dim,
-        mono: true,
+        color: INK.muted,
         alpha,
       });
     }
 
     shapes.push(
-      { box: true, x: trackX, y: barY, width: trackW, height: 16, radius: 4, color: OLED.card, border: OLED.border, borderWidth: 1, alpha },
+      { box: true, x: trackX, y: barY, width: trackW, height: 16, radius: 4, color: INK.card, border: INK.border, borderWidth: 1, alpha },
       { box: true, x: trackX + 1, y: barY + 1, width: Math.min(trackW - 2, fillW), height: 14, radius: 3, color: accent, alpha: (isActive ? 0.95 : 0.65) * alpha },
     );
 
@@ -85,7 +80,7 @@ export function renderBars(
         width: 3,
         height: 12,
         radius: 1.5,
-        color: OLED.text,
+        color: INK.text,
         alpha: 0.9 * alpha,
       });
     }
@@ -101,8 +96,7 @@ export function renderBars(
       y: barY,
       text: animatedReadout,
       size: "sm",
-      color: isActive ? OLED.text : OLED.muted,
-      mono: true,
+      color: isActive ? INK.text : INK.muted,
       bold: isActive,
       align: "end",
       alpha,
@@ -119,7 +113,7 @@ export function renderMatrix(
   durationMs: number,
   atMs: number,
 ): void {
-  drawOledChrome(shapes, width, height, scene.kicker || "", "MATRIX", atMs);
+  drawKicker(shapes, width, scene.kicker);
 
   const areaX = 48;
   const areaY = 56;
@@ -129,12 +123,12 @@ export function renderMatrix(
   const midY = areaY + areaH / 2;
 
   shapes.push(
-    { box: true, x: areaX, y: midY, width: areaW, height: 1, color: OLED.borderStrong, alpha: 0.7 },
-    { box: true, x: midX, y: areaY, width: 1, height: areaH, color: OLED.borderStrong, alpha: 0.7 },
-    { x: midX, y: areaY - 14, text: `↑ ${scene.yHigh.toUpperCase()}`, size: "xs", color: OLED.muted, mono: true, align: "center" },
-    { x: midX, y: areaY + areaH + 6, text: `↓ ${scene.yLow.toUpperCase()}`, size: "xs", color: OLED.dim, mono: true, align: "center" },
-    { x: areaX, y: midY - 16, text: scene.xLow.toUpperCase(), size: "xs", color: OLED.dim, mono: true },
-    { x: areaX + areaW, y: midY - 16, text: scene.xHigh.toUpperCase(), size: "xs", color: OLED.muted, mono: true, align: "end" },
+    { box: true, x: areaX, y: midY, width: areaW, height: 1, color: INK.borderStrong, alpha: 0.7 },
+    { box: true, x: midX, y: areaY, width: 1, height: areaH, color: INK.borderStrong, alpha: 0.7 },
+    { x: midX, y: areaY - 14, text: `↑ ${scene.yHigh}`, size: "xs", color: INK.muted, align: "center" },
+    { x: midX, y: areaY + areaH + 6, text: `↓ ${scene.yLow}`, size: "xs", color: INK.muted, align: "center" },
+    { x: areaX, y: midY - 16, text: scene.xLow, size: "xs", color: INK.muted },
+    { x: areaX + areaW, y: midY - 16, text: scene.xHigh, size: "xs", color: INK.muted, align: "end" },
   );
 
   const qCenter = (q: Quadrant) => ({
@@ -160,14 +154,14 @@ export function renderMatrix(
       const ex = lerp(a.cx, b.cx, sp);
       const ey = lerp(a.cy, b.cy, sp);
       shapes.push(
-        { points: [a.cx, a.cy, ex, ey], stroke: 2, color: OLED.accent, alpha: 0.85 * sp },
-        { circle: true, x: ex, y: ey, radius: 5, color: OLED.accent, alpha: sp },
+        { points: [a.cx, a.cy, ex, ey], stroke: 2, color: INK.accent, alpha: 0.85 * sp },
+        { circle: true, x: ex, y: ey, radius: 5, color: INK.accent, alpha: sp },
       );
     }
   }
 
   const cardW = Math.min(240, Math.floor(areaW * 0.42));
-  const cardH = Math.min(96, Math.floor(areaH * 0.38));
+  const cardH = Math.min(cardHeight(scene.points, cardW), Math.floor(areaH * 0.42));
 
   scene.points.forEach((pt, i) => {
     const pos = qCenter(pt.quadrant);
@@ -190,7 +184,7 @@ export function renderStack(
   durationMs: number,
   atMs: number,
 ): void {
-  drawOledChrome(shapes, width, height, scene.kicker || "", "STACK", atMs);
+  drawKicker(shapes, width, scene.kicker);
 
   const n = scene.layers.length;
   const gap = 10;
@@ -223,10 +217,6 @@ export function renderStack(
     const x = (width - w) / 2;
     const y = cy - layerH / 2 + lerp(16, 0, sp);
 
-    if (isActive) {
-      shapes.push({ box: true, x: x - 4, y: y - 4, width: w + 8, height: layerH + 8, radius: 12, color: accent, alpha: 0.14 * alpha });
-    }
-
     shapes.push(
       {
         box: true,
@@ -235,35 +225,33 @@ export function renderStack(
         width: w,
         height: layerH,
         radius: 8,
-        color: isActive ? OLED.cardActive : OLED.card,
-        border: isActive ? accent : OLED.borderStrong,
+        color: isActive ? INK.cardActive : INK.card,
+        border: isActive ? accent : INK.borderStrong,
         borderWidth: isActive ? 1.5 : 1,
         alpha,
       },
-      { box: true, x: x + 2, y: y + 10, width: 3, height: layerH - 20, radius: 1.5, color: accent, alpha: (isActive ? 0.95 : 0.5) * alpha },
-      { x: x + 16, y: y + Math.round(layerH / 2) - 7, text: String(idx + 1).padStart(2, "0"), size: "xs", color: accent, mono: true, bold: true, alpha },
+      { x: x + 16, y: y + Math.round(layerH / 2) - 7, text: String(idx + 1).padStart(2, "0"), size: "xs", color: accent, bold: true, alpha },
       {
         x: x + 44,
         y: y + (layer.sub ? 12 : Math.round(layerH / 2) - 9),
         text: wrapLines(layer.label, Math.floor((w - 130) / 8.5), 1)[0] ?? layer.label,
         size: "md",
-        color: OLED.text,
+        color: INK.text,
         bold: true,
         alpha,
       },
     );
 
     if (layer.sub) {
-      shapes.push({ x: x + 44, y: y + 33, text: wrapLines(layer.sub, Math.floor((w - 120) / 7.2), 1)[0] ?? layer.sub, size: "xs", color: OLED.muted, alpha });
+      shapes.push({ x: x + 44, y: y + 33, text: wrapLines(layer.sub, Math.floor((w - 120) / 7.2), 1)[0] ?? layer.sub, size: "xs", color: INK.muted, alpha });
     }
     if (layer.metric) {
       shapes.push({
         x: x + w - 16,
         y: y + Math.round(layerH / 2) - 7,
-        text: layer.metric.toUpperCase(),
+        text: layer.metric,
         size: "xs",
-        color: isActive ? OLED.text : OLED.muted,
-        mono: true,
+        color: isActive ? INK.text : INK.muted,
         bold: true,
         align: "end",
         alpha,
