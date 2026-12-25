@@ -2,17 +2,15 @@ import { clamp, type Drawing, ease, lerp } from "doomed";
 import { normalizeWordKey, type TimedWord } from "../subtitles";
 import type { Tone } from "./grammar";
 
-/** Consistent Teenage Engineering OP-XY / Braun OLED palette shared by every beat. */
-export const OLED = {
-  bg: 0x070809,
-  grid: 0x181c24,
-  card: 0x121419,
-  cardActive: 0x191d24,
+/** The colors that every scene shares. `bg` is the background of the window, because scenes have no frame. */
+export const INK = {
+  bg: 0x0e0f11,
+  card: 0x15171b,
+  cardActive: 0x1c1f25,
   border: 0x282d37,
   borderStrong: 0x3b4250,
   text: 0xf2f2ed,
   muted: 0x8d939e,
-  dim: 0x4b515d,
   accent: 0xe84a1b,
   success: 0x34d399,
   info: 0x60a5fa,
@@ -24,17 +22,17 @@ export const OLED = {
 export function toneColor(tone: Tone | undefined): number {
   switch (tone) {
     case "accent":
-      return OLED.accent;
+      return INK.accent;
     case "success":
-      return OLED.success;
+      return INK.success;
     case "info":
-      return OLED.info;
+      return INK.info;
     case "warning":
-      return OLED.warning;
+      return INK.warning;
     case "danger":
-      return OLED.danger;
+      return INK.danger;
     default:
-      return OLED.neutral;
+      return INK.neutral;
   }
 }
 
@@ -120,58 +118,29 @@ export function wrapLines(text: string, maxChars: number, maxLines = 2): string[
   return lines;
 }
 
-function formatTimecode(ms: number): string {
-  const sec = Math.max(0, ms) / 1000;
-  const mins = Math.floor(sec / 60);
-  const rem = sec % 60;
-  return `${String(mins).padStart(2, "0")}:${rem.toFixed(1).padStart(4, "0")}`;
+/** Draws the optional short header of a scene. */
+export function drawKicker(shapes: Drawing[], width: number, kicker: string | undefined): void {
+  if (kicker) shapes.push({ x: width / 2, y: 14, text: kicker, size: "xs", color: INK.muted, align: "center" });
 }
 
-/** Draws the recessed OP-XY OLED backdrop, dot-matrix grid, and top telemetry bar. */
-export function drawOledChrome(
-  shapes: Drawing[],
-  width: number,
-  height: number,
-  kicker: string,
-  kindLabel: string,
-  atMs: number,
-): void {
-  shapes.push({
-    box: true,
-    x: 0,
-    y: 0,
-    width,
-    height,
-    color: OLED.bg,
-    border: OLED.border,
-    borderWidth: 1,
-    radius: 8,
-  });
+interface CardText {
+  label: string;
+  sub?: string;
+  metric?: string;
+}
 
-  for (let gx = 28; gx < width - 20; gx += 36) {
-    for (let gy = 48; gy < height - 18; gy += 32) {
-      shapes.push({ circle: true, x: gx, y: gy, radius: 0.9, color: OLED.grid, alpha: 0.9 });
-    }
-  }
+const labelLines = (label: string, w: number) => wrapLines(label, Math.max(10, Math.floor((w - 28) / 8.5)), 2);
+const subLines = (sub: string, w: number) => wrapLines(sub, Math.max(14, Math.floor((w - 28) / 7.2)), 2);
 
-  const pulse = 0.65 + 0.35 * Math.sin(atMs / 420);
-  shapes.push(
-    { circle: true, x: 20, y: 21, radius: 3.5, color: OLED.accent, alpha: pulse },
-    { x: 31, y: 14, text: (kicker || kindLabel).toUpperCase(), size: "xs", color: OLED.muted, mono: true, bold: true },
-    {
-      x: width - 16,
-      y: 14,
-      text: `${kindLabel.toUpperCase()} · ${formatTimecode(atMs)}`,
-      size: "xs",
-      color: OLED.dim,
-      mono: true,
-      align: "end",
-    },
-    { box: true, x: 14, y: 34, width: width - 28, height: 1, color: OLED.border, alpha: 0.55 },
+/** How high cards have to be for the one with the most text. */
+export function cardHeight(cards: readonly CardText[], w: number): number {
+  const heights = cards.map(
+    ({ label, sub, metric }) => (metric ? 34 : 14) + labelLines(label, w).length * 20 + (sub ? 6 + subLines(sub, w).length * 16 : 0) + 16,
   );
+  return Math.max(64, ...heights);
 }
 
-/** Draws a crisp elevated OLED module card with top LED bar, active glow, and optional rejection strike. */
+/** Draws one item of a scene. The border says which one the narrator talks about, and a line strikes out a rejected one. */
 export function drawModuleCard(
   shapes: Drawing[],
   cx: number,
@@ -192,10 +161,6 @@ export function drawModuleCard(
   const x = cx - rw / 2;
   const y = cy - rh / 2 + lerp(18, 0, springP);
 
-  if (opts.active && rejectP < 0.2) {
-    shapes.push({ box: true, x: x - 4, y: y - 4, width: rw + 8, height: rh + 8, radius: 12, color: accent, alpha: 0.14 * alpha });
-  }
-
   shapes.push(
     {
       box: true,
@@ -204,36 +169,25 @@ export function drawModuleCard(
       width: rw,
       height: rh,
       radius: 8,
-      color: opts.active ? OLED.cardActive : OLED.card,
-      border: opts.active ? accent : OLED.borderStrong,
+      color: opts.active ? INK.cardActive : INK.card,
+      border: opts.active ? accent : INK.borderStrong,
       borderWidth: opts.active ? 1.5 : 1,
       alpha,
-    },
-    {
-      box: true,
-      x: x + 12,
-      y: y + 1,
-      width: Math.max(12, rw - 24),
-      height: 2,
-      radius: 1,
-      color: accent,
-      alpha: (opts.active ? 0.95 : 0.45) * alpha,
     },
   );
 
   let textStartY = y + 14;
   if (opts.indexTag || opts.metric) {
     if (opts.indexTag) {
-      shapes.push({ x: x + 14, y: y + 12, text: opts.indexTag, size: "xs", color: accent, mono: true, bold: true, alpha });
+      shapes.push({ x: x + 14, y: y + 12, text: opts.indexTag, size: "xs", color: accent, bold: true, alpha });
     }
     if (opts.metric) {
       shapes.push({
         x: x + rw - 14,
         y: y + 12,
-        text: opts.metric.toUpperCase(),
+        text: opts.metric,
         size: "xs",
-        color: opts.active ? OLED.text : OLED.muted,
-        mono: true,
+        color: opts.active ? INK.text : INK.muted,
         bold: true,
         align: "end",
         alpha,
@@ -242,17 +196,16 @@ export function drawModuleCard(
     textStartY = y + 34;
   }
 
-  const titleLines = wrapLines(opts.label, Math.max(10, Math.floor((rw - 28) / 8.5)), 2);
+  const titleLines = labelLines(opts.label, w);
   titleLines.forEach((line, i) => {
-    shapes.push({ x: x + 14, y: textStartY + i * 20, text: line, size: "md", color: OLED.text, bold: true, alpha });
+    shapes.push({ x: x + 14, y: textStartY + i * 20, text: line, size: "md", color: INK.text, bold: true, alpha });
   });
 
   if (opts.sub) {
     const subStartY = textStartY + titleLines.length * 20 + 6;
-    const subLines = wrapLines(opts.sub, Math.max(14, Math.floor((rw - 28) / 7.2)), 2);
-    subLines.forEach((line, i) => {
-      if (subStartY + i * 16 < y + rh - 14) {
-        shapes.push({ x: x + 14, y: subStartY + i * 16, text: line, size: "xs", color: OLED.muted, alpha });
+    subLines(opts.sub, w).forEach((line, i) => {
+      if (subStartY + i * 16 < y + rh - 10) {
+        shapes.push({ x: x + 14, y: subStartY + i * 16, text: line, size: "xs", color: INK.muted, alpha });
       }
     });
   }
@@ -262,7 +215,7 @@ export function drawModuleCard(
     shapes.push({
       points: [x + 12, y + 12, lerp(x + 12, x + rw - 12, p), lerp(y + 12, y + rh - 12, p)],
       stroke: 2.5,
-      color: OLED.danger,
+      color: INK.danger,
       alpha: 0.9 * p,
     });
   }
@@ -282,7 +235,7 @@ export function drawFlowArrow(
   if (progress <= 0.05 || x2 <= x1 + 6) return;
   const ex = lerp(x1, x2, progress);
   const ey = lerp(y1, y2, progress);
-  shapes.push({ points: [x1, y1, ex, ey], stroke: 1.75, color: OLED.borderStrong, alpha: 0.9 * progress });
+  shapes.push({ points: [x1, y1, ex, ey], stroke: 1.75, color: INK.borderStrong, alpha: 0.9 * progress });
 
   if (progress > 0.75) {
     const headAlpha = (progress - 0.75) / 0.25;
@@ -292,7 +245,7 @@ export function drawFlowArrow(
     const py = lerp(y1, y2, u);
     shapes.push(
       { circle: true, x: px, y: py, radius: 5, color: accent, alpha: 0.25 * headAlpha },
-      { circle: true, x: px, y: py, radius: 2.6, color: OLED.text, alpha: 0.95 * headAlpha },
+      { circle: true, x: px, y: py, radius: 2.6, color: INK.text, alpha: 0.95 * headAlpha },
     );
   }
 }

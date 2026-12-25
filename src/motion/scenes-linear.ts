@@ -2,11 +2,12 @@ import { clamp, type Drawing, lerp } from "doomed";
 import type { TimedWord } from "../subtitles";
 import type { ContrastScene, FlowScene, TimelineScene } from "./grammar";
 import {
+  cardHeight,
   cartoonSpring,
   drawFlowArrow,
   drawModuleCard,
-  drawOledChrome,
-  OLED,
+  drawKicker,
+  INK,
   resolveCueMs,
   smooth,
   squashStretch,
@@ -23,7 +24,7 @@ export function renderFlow(
   durationMs: number,
   atMs: number,
 ): void {
-  drawOledChrome(shapes, width, height, scene.kicker || "", "FLOW", atMs);
+  drawKicker(shapes, width, scene.kicker);
 
   const n = scene.steps.length;
   const padX = 28;
@@ -31,7 +32,7 @@ export function renderFlow(
   const cardW = Math.min(210, Math.floor((width - padX * 2 - gap * (n - 1)) / n));
   const totalW = cardW * n + gap * (n - 1);
   const startX = (width - totalW) / 2;
-  const cardH = Math.min(156, Math.round((height - 76) * 0.56));
+  const cardH = Math.min(cardHeight(scene.steps, cardW), Math.round((height - 76) * 0.56));
   const cy = scene.loopLabel ? height * 0.47 : height * 0.54;
 
   const cues = scene.steps.map((st, idx) => {
@@ -65,9 +66,9 @@ export function renderFlow(
       const px = lerp(fromX, toX, ((atMs / 1800) % 1 + 1) % 1);
 
       shapes.push(
-        { points: [fromX, baseY, fromX, dipY, toX, dipY, toX, baseY + 4], stroke: 1.5, color: OLED.accent, alpha: 0.72 * loopP },
-        { points: [toX - 5, baseY + 11, toX, baseY + 3, toX + 5, baseY + 11], stroke: 1.5, color: OLED.accent, alpha: 0.85 * loopP },
-        { circle: true, x: px, y: dipY, radius: 3, color: OLED.text, alpha: 0.9 * loopP },
+        { points: [fromX, baseY, fromX, dipY, toX, dipY, toX, baseY + 4], stroke: 1.5, color: INK.accent, alpha: 0.72 * loopP },
+        { points: [toX - 5, baseY + 11, toX, baseY + 3, toX + 5, baseY + 11], stroke: 1.5, color: INK.accent, alpha: 0.85 * loopP },
+        { circle: true, x: px, y: dipY, radius: 3, color: INK.text, alpha: 0.9 * loopP },
         {
           box: true,
           x: (fromX + toX) / 2 - labelW / 2,
@@ -75,18 +76,17 @@ export function renderFlow(
           width: labelW,
           height: 22,
           radius: 6,
-          color: OLED.bg,
-          border: OLED.accent,
+          color: INK.bg,
+          border: INK.accent,
           borderWidth: 1,
           alpha: loopP,
         },
         {
           x: (fromX + toX) / 2,
           y: dipY - 7,
-          text: scene.loopLabel.toUpperCase(),
+          text: scene.loopLabel,
           size: "xs",
-          color: OLED.accent,
-          mono: true,
+          color: INK.accent,
           bold: true,
           align: "center",
           alpha: loopP,
@@ -102,7 +102,6 @@ export function renderFlow(
       enterDt: i === 0 ? Math.max(260, atMs + 260) : atMs - c.enterMs,
       active: i === activeIdx,
       rejectP: c.rejectMs >= 0 ? smooth(atMs - c.rejectMs, 340) : 0,
-      indexTag: String(i + 1).padStart(2, "0"),
       metric: step.metric,
       label: step.label,
       sub: step.sub,
@@ -119,13 +118,16 @@ export function renderContrast(
   durationMs: number,
   atMs: number,
 ): void {
-  drawOledChrome(shapes, width, height, scene.kicker || "", "CONTRAST", atMs);
+  drawKicker(shapes, width, scene.kicker);
 
   const gap = 46;
   const panelW = Math.min(340, Math.floor((width - 56 - gap) / 2));
   const leftX = (width - (panelW * 2 + gap)) / 2;
   const rightX = leftX + panelW + gap;
-  const panelH = Math.min(250, height - 86);
+  const maxChars = Math.max(18, Math.floor((panelW - 48) / 7.8));
+  const heightOf = ({ metric, items }: ContrastScene["left"]) =>
+    items.reduce((sum, { text }) => sum + wrapLines(text, maxChars, 2).length * 18 + 12, 42 + (metric ? 42 : 0)) + 10;
+  const panelH = Math.min(Math.max(heightOf(scene.left), heightOf(scene.right)), height - 86);
   const topY = 48 + Math.round((height - 64 - panelH) / 2);
 
   const rightEnterMs = resolveCueMs(words, scene.right.enterOn, Math.round(durationMs * 0.34));
@@ -146,10 +148,6 @@ export function renderContrast(
     const rx = x + (panelW - rw) / 2;
     const ry = topY + (panelH - rh) / 2 + lerp(14, 0, sp);
 
-    if (isRight && isActive && sp > 0.4) {
-      shapes.push({ box: true, x: rx - 4, y: ry - 4, width: rw + 8, height: rh + 8, radius: 12, color: accent, alpha: 0.13 * alpha });
-    }
-
     shapes.push(
       {
         box: true,
@@ -158,22 +156,20 @@ export function renderContrast(
         width: rw,
         height: rh,
         radius: 8,
-        color: isRight && isActive ? OLED.cardActive : OLED.card,
-        border: isRight && isActive ? accent : OLED.borderStrong,
+        color: isRight && isActive ? INK.cardActive : INK.card,
+        border: isRight && isActive ? accent : INK.borderStrong,
         borderWidth: isRight && isActive ? 1.5 : 1,
         alpha,
       },
-      { box: true, x: rx + 14, y: ry + 1, width: rw - 28, height: 2, radius: 1, color: accent, alpha: (isActive ? 0.95 : 0.45) * alpha },
-      { x: rx + 16, y: ry + 15, text: side.label.toUpperCase(), size: "xs", color: accent, mono: true, bold: true, alpha },
+      { x: rx + 16, y: ry + 15, text: side.label, size: "xs", color: accent, bold: true, alpha },
     );
 
     let cursorY = ry + 42;
     if (side.metric) {
-      shapes.push({ x: rx + 16, y: cursorY, text: side.metric, size: "xl", color: OLED.text, bold: true, mono: true, alpha });
+      shapes.push({ x: rx + 16, y: cursorY, text: side.metric, size: "xl", color: INK.text, bold: true, alpha });
       cursorY += 42;
     }
 
-    const maxChars = Math.max(18, Math.floor((rw - 48) / 7.8));
     side.items.forEach((item, idx) => {
       const itemFallback = enterMs + idx * 900;
       const itemMs = item.enterOn ? resolveCueMs(words, item.enterOn, itemFallback, enterMs) : itemFallback;
@@ -184,7 +180,7 @@ export function renderContrast(
       shapes.push({ circle: true, x: rx + 21 + slideX, y: cursorY + 7, radius: 3, color: accent, alpha: alpha * itemP });
       lines.forEach((line, li) => {
         if (cursorY + li * 18 < ry + rh - 16) {
-          shapes.push({ x: rx + 32 + slideX, y: cursorY + li * 18, text: line, size: "sm", color: OLED.text, alpha: alpha * itemP });
+          shapes.push({ x: rx + 32 + slideX, y: cursorY + li * 18, text: line, size: "sm", color: INK.text, alpha: alpha * itemP });
         }
       });
       cursorY += lines.length * 18 + 12;
@@ -194,7 +190,7 @@ export function renderContrast(
       shapes.push({
         points: [rx + 14, ry + 14, lerp(rx + 14, rx + rw - 14, rejectP), lerp(ry + 14, ry + rh - 14, rejectP)],
         stroke: 2.5,
-        color: OLED.danger,
+        color: INK.danger,
         alpha: 0.9 * rejectP,
       });
     }
@@ -207,14 +203,13 @@ export function renderContrast(
   if (midP > 0.05) {
     const midY = topY + panelH / 2;
     shapes.push(
-      { circle: true, x: width / 2, y: midY, radius: 17 * midP, color: OLED.bg, border: OLED.accent, borderWidth: 1.5, alpha: midP },
+      { circle: true, x: width / 2, y: midY, radius: 17 * midP, color: INK.bg, border: INK.accent, borderWidth: 1.5, alpha: midP },
       {
         x: width / 2,
         y: midY - 7,
-        text: scene.connector === "arrow" ? "→" : "VS",
+        text: scene.connector === "arrow" ? "→" : "vs",
         size: "xs",
-        color: OLED.accent,
-        mono: true,
+        color: INK.accent,
         bold: true,
         align: "center",
         alpha: midP,
@@ -232,11 +227,11 @@ export function renderTimeline(
   durationMs: number,
   atMs: number,
 ): void {
-  drawOledChrome(shapes, width, height, scene.kicker || "", "TIMELINE", atMs);
+  drawKicker(shapes, width, scene.kicker);
 
   const n = scene.stops.length;
   const cardW = Math.min(200, Math.floor((width - 48) / Math.max(2, Math.ceil(n / 1.4))));
-  const cardH = 96;
+  const cardH = Math.min(cardHeight(scene.stops.map((stop) => ({ ...stop, metric: stop.marker })), cardW), Math.floor(height * 0.4));
   const railPad = Math.max(86, Math.round(cardW / 2) + 22);
   const railY = Math.round(height * 0.53);
   const railW = Math.max(200, width - railPad * 2);
@@ -253,8 +248,8 @@ export function renderTimeline(
   const activeRailFrac = clamp((activeIdx + segFrac * (activeIdx < n - 1 ? 0.35 : 0)) / Math.max(1, n - 1), 0, 1);
 
   shapes.push(
-    { box: true, x: railPad, y: railY - 1, width: railW, height: 2, color: OLED.borderStrong, radius: 1 },
-    { box: true, x: railPad, y: railY - 1, width: Math.max(2, Math.round(railW * activeRailFrac)), height: 2, color: OLED.accent, radius: 1 },
+    { box: true, x: railPad, y: railY - 1, width: railW, height: 2, color: INK.borderStrong, radius: 1 },
+    { box: true, x: railPad, y: railY - 1, width: Math.max(2, Math.round(railW * activeRailFrac)), height: 2, color: INK.accent, radius: 1 },
   );
 
   scene.stops.forEach((stop, i) => {
@@ -269,8 +264,8 @@ export function renderTimeline(
       x: sx,
       y: railY,
       radius: isActive ? 7 : 5,
-      color: isActive ? accent : OLED.card,
-      border: alpha > 0.1 ? accent : OLED.borderStrong,
+      color: isActive ? accent : INK.card,
+      border: alpha > 0.1 ? accent : INK.borderStrong,
       borderWidth: 2,
     });
     if (alpha <= 0.02) return;
@@ -278,12 +273,12 @@ export function renderTimeline(
     const above = i % 2 === 0;
     const stemEndY = above ? railY - 22 : railY + 22;
     const cardCy = above ? railY - 22 - cardH / 2 : railY + 22 + cardH / 2;
-    shapes.push({ points: [sx, railY + (above ? -7 : 7), sx, stemEndY], stroke: 1.5, color: isActive ? accent : OLED.borderStrong, alpha });
+    shapes.push({ points: [sx, railY + (above ? -7 : 7), sx, stemEndY], stroke: 1.5, color: isActive ? accent : INK.borderStrong, alpha });
 
     drawModuleCard(shapes, clamp(sx, cardW / 2 + 16, width - cardW / 2 - 16), cardCy, cardW, cardH, accent, {
       enterDt,
       active: isActive,
-      indexTag: stop.marker.toUpperCase(),
+      indexTag: stop.marker,
       label: stop.label,
       sub: stop.sub,
     });

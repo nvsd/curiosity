@@ -1,15 +1,25 @@
-import { clamp, feature, flag, number, optional, record, Sound, Stack, text } from "doomed";
+import { choice, clamp, feature, flag, number, optional, record, Sound, Stack, text } from "doomed";
 import { BookView, type BookChapterItem } from "./components/book";
 import { Home, type HomeBook } from "./components/home";
 import { Theater, type TheaterBeat } from "./components/theater";
 import { parseScriptWords } from "./subtitles";
 import { instituteSync } from "./sync";
+import { isTraceShown } from "./trace";
 
+/** How long the controls of a lesson stay after someone moves the pointer or presses a key. */
+const CONTROLS_MS = 2200;
+const NARROW = 900;
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
 
 function durationOfBeat(beat: TheaterBeat | undefined): number {
   if (!beat) return 1000;
   return Math.max(beat.durationMs, parseScriptWords(beat.text, beat.timingsJson).durationMs);
+}
+
+/** Shows the controls of a lesson, and hides them again a moment later if it plays. */
+function wake(s: { controls: boolean; controlsUntil: number }, now: number): void {
+  s.controls = true;
+  s.controlsUntil = now + CONTROLS_MS;
 }
 
 export const Institute = feature("institute", {
@@ -18,7 +28,9 @@ export const Institute = feature("institute", {
     query: text(),
     activeBookId: optional(text()),
     activeChapterId: optional(text()),
-    showThoughts: flag(),
+    trace: choice(["auto", "shown", "hidden"]),
+    controls: flag(true),
+    controlsUntil: number(0),
     beatIndex: number(0),
     atMs: number(0),
     isPlaying: flag(),
@@ -75,7 +87,7 @@ export const Institute = feature("institute", {
         s.query = "";
         s.activeBookId = id;
         s.activeChapterId = null;
-        s.showThoughts = true;
+        s.trace = "auto";
         s.isPlaying = false;
       },
     },
@@ -83,6 +95,7 @@ export const Institute = feature("institute", {
       input: { bookId: text() },
       run: (s, { bookId }) => {
         s.activeBookId = bookId;
+        s.trace = "auto";
         s.activeChapterId = null;
         s.isPlaying = false;
         s.atMs = 0;
@@ -97,6 +110,7 @@ export const Institute = feature("institute", {
           mutate.requestChapter({ chapterId, bookId: s.activeBookId });
         }
         s.activeChapterId = chapterId;
+        s.trace = "auto";
         s.beatIndex = 0;
         s.atMs = 0;
         s.isPlaying = false;
@@ -106,14 +120,22 @@ export const Institute = feature("institute", {
       run: (s) => {
         s.isPlaying = false;
         s.atMs = 0;
+        s.trace = "auto";
         if (s.activeChapterId) s.activeChapterId = null;
         else s.activeBookId = null;
       },
     },
-    toggleThoughts: { run: (s) => { s.showThoughts = !s.showThoughts; } },
+    toggleTrace: {
+      run: (s, _input, { db, derived }) => {
+        const status = s.activeChapterId ? db.chapters.get(s.activeChapterId)?.status : s.activeBookId ? db.books.get(s.activeBookId)?.status : undefined;
+        s.trace = isTraceShown(s.trace, status, derived.activeBeats.length > 0) ? "hidden" : "shown";
+      },
+    },
+    wake: { run: (s, _input, { now }) => wake(s, now) },
     togglePlay: {
-      run: (s, _input, { derived }) => {
+      run: (s, _input, { derived, now }) => {
         if (!s.activeChapterId) return;
+        wake(s, now);
         const beats = derived.activeBeats;
         const beat = beats[s.beatIndex];
         if (!beat) return;
@@ -124,6 +146,7 @@ export const Institute = feature("institute", {
             s.isPlaying = true;
           } else {
             s.activeChapterId = null;
+            s.trace = "auto";
             s.isPlaying = false;
             s.atMs = 0;
           }
@@ -132,10 +155,11 @@ export const Institute = feature("institute", {
         s.isPlaying = !s.isPlaying;
       },
     },
-    restart: { run: (s) => { if (s.activeChapterId) { s.atMs = 0; s.isPlaying = true; } } },
+    restart: { run: (s, _input, { now }) => { if (s.activeChapterId) { s.atMs = 0; s.isPlaying = true; wake(s, now); } } },
     pickBeat: {
       input: { index: number() },
-      run: (s, { index }, { derived }) => {
+      run: (s, { index }, { derived, now }) => {
+        wake(s, now);
         const count = derived.activeBeats.length;
         if (count === 0) return;
         s.beatIndex = clamp(Math.round(index), 0, count - 1);
@@ -145,7 +169,8 @@ export const Institute = feature("institute", {
     },
     stepBeat: {
       input: { by: number() },
-      run: (s, { by }, { derived }) => {
+      run: (s, { by }, { derived, now }) => {
+        wake(s, now);
         const count = derived.activeBeats.length;
         if (count === 0) return;
         const next = clamp(s.beatIndex + Math.sign(by), 0, count - 1);
@@ -154,14 +179,16 @@ export const Institute = feature("institute", {
     },
     seekRatio: {
       input: { ratio: number() },
-      run: (s, { ratio }, { derived }) => {
+      run: (s, { ratio }, { derived, now }) => {
+        wake(s, now);
         const beat = derived.activeBeats[s.beatIndex];
         if (beat) s.atMs = Math.round(clamp(ratio, 0, 1) * durationOfBeat(beat));
       },
     },
     seekBy: {
       input: { ms: number() },
-      run: (s, { ms }, { derived }) => {
+      run: (s, { ms }, { derived, now }) => {
+        wake(s, now);
         const beat = derived.activeBeats[s.beatIndex];
         if (beat) s.atMs = Math.round(clamp(s.atMs + ms, 0, durationOfBeat(beat)));
       },
@@ -175,6 +202,7 @@ export const Institute = feature("institute", {
       run: (s, { now, derived, mutate, db }) => {
         const delta = s.lastTick > 0 ? clamp(now - s.lastTick, 0, 100) : 16;
         s.lastTick = now;
+        s.controls = now < s.controlsUntil;
         const beat = derived.activeBeats[s.beatIndex];
         if (!beat) { s.isPlaying = false; return; }
         const dur = durationOfBeat(beat);
@@ -189,7 +217,7 @@ export const Institute = feature("institute", {
   shortcuts: {
     space: (s, a) => { if (s.activeChapterId) a.togglePlay(); },
     r: (s, a) => { if (s.activeChapterId) a.restart(); },
-    t: (s, a) => { if (s.activeBookId) a.toggleThoughts(); },
+    t: (s, a) => { if (s.activeBookId) a.toggleTrace(); },
     arrowup: (s, a) => { if (s.activeChapterId) a.stepBeat({ by: -1 }); },
     arrowdown: (s, a) => { if (s.activeChapterId) a.stepBeat({ by: 1 }); },
     arrowleft: (s, a) => { if (s.activeChapterId) a.seekBy({ ms: -2500 }); },
@@ -209,13 +237,13 @@ export const Institute = feature("institute", {
       <Stack gap="none" height="fill" width="fill" onSize={(room) => a.resize(room)}>
         {book && chapter ? (
           <Theater
-            bookTitle={book.title}
-            chapterTitle={`Ch. ${chapter.number} · ${chapter.title}`}
+            chapterTitle={`${chapter.number}. ${chapter.title}`}
             chapterStatus={chapter.status}
             chapterProgress={chapter.progress}
             chapterError={chapter.error}
             thoughtLog={chapter.thoughtLog}
-            showThoughts={s.showThoughts}
+            isTraceShown={isTraceShown(s.trace, chapter.status, d.activeBeats.length > 0)}
+            hasControls={s.controls || !s.isPlaying}
             beats={d.activeBeats}
             beatIndex={s.beatIndex}
             atMs={s.atMs}
@@ -224,7 +252,9 @@ export const Institute = feature("institute", {
             roomWidth={s.room.width}
             roomHeight={s.room.height}
             onBack={() => a.back()}
-            onToggleThoughts={() => a.toggleThoughts()}
+            onToggleTrace={() => a.toggleTrace()}
+            onRetry={() => a.openChapter({ chapterId: chapter.id })}
+            onPointer={() => { if (s.isPlaying) a.wake(); }}
             onToggle={() => a.togglePlay()}
             onRestart={() => a.restart()}
             onPickBeat={(index) => a.pickBeat({ index })}
@@ -236,16 +266,16 @@ export const Institute = feature("institute", {
             title={book.title}
             author={book.author}
             summary={book.summary}
-            characterBible={book.characterBible}
-            castImageUrl={book.castImageUrl}
+            concepts={book.characterBible}
             thoughtLog={book.thoughtLog}
             status={book.status}
             progress={book.progress}
             error={book.error}
-            showThoughts={s.showThoughts}
+            isTraceShown={isTraceShown(s.trace, book.status, false)}
+            isNarrow={s.room.width < NARROW}
             chapters={d.activeChapters}
             onBack={() => a.back()}
-            onToggleThoughts={() => a.toggleThoughts()}
+            onToggleTrace={() => a.toggleTrace()}
             onOpenChapter={(chapterId) => a.openChapter({ chapterId })}
           />
         ) : (

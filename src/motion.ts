@@ -25,7 +25,7 @@ export type {
 export { parseMotionScene } from "./motion/grammar";
 export { resolveCueMs } from "./motion/primitives";
 
-/** Renders any typed MotionScene into 120 FPS Teenage Engineering OLED vector shapes. */
+/** Draws a scene at a time in its narration. */
 export function buildMotionShapes(
   scene: MotionScene,
   width: number,

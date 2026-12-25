@@ -80,7 +80,7 @@ export const instituteSync = defineSync({
           thoughtLog: "",
           voice: voice || "Kore",
           status: "researching",
-          progress: "Researching book & chapters…",
+          progress: "Researching…",
           error: "",
           createdAt,
         });
@@ -128,7 +128,7 @@ export const instituteSync = defineSync({
         const ch = tx.chapters.get(chapterId);
         if (!ch) return;
         if (ch.status === "outlined" || ch.status === "error") {
-          tx.chapters.patch(chapterId, { status: "researching", progress: "Researching chapter…", error: "" });
+          tx.chapters.patch(chapterId, { status: "researching", progress: "Researching…", error: "" });
         }
       },
     },

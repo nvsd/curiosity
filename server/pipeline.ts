@@ -9,12 +9,15 @@ import {
   createGeminiClient,
   generateGoogleVoice,
   researchBookWithNeon,
+  type ResearchedChapter,
   researchChapterWithNeon,
   transcribeWordTimings,
 } from "./gemini";
 
 const MEDIA_DIR = join(import.meta.dir, "..", "dist", "media");
 let serverMutationSeq = 1;
+/** New for each start. The database remembers how far each client counted, and drops what it counted before. */
+const PIPELINE_CLIENT = `gemini-pipeline-${crypto.randomUUID()}`;
 
 function commit(
   syncServer: SyncServer<typeof instituteSync>,
@@ -27,7 +30,7 @@ function commit(
       protocolVersion: 1,
       schemaHash: syncServer.schema.schemaHash,
       clientGroupId: "institute-server",
-      clientId: "gemini-pipeline",
+      clientId: PIPELINE_CLIENT,
       mutations: [{ id: ++serverMutationSeq, name, input, timestamp: ts }],
     },
     { actor: "server", now: ts },
@@ -48,83 +51,72 @@ export async function runBookResearchPipeline(
   let conceptGlossary = "";
   let thoughtLog = "";
 
-  try {
-    const ai = createGeminiClient();
-    const researched = await researchBookWithNeon(ai, query, (thoughts) => {
-      thoughtLog = thoughts;
-      commit(syncServer, "updateBook", {
-        id: bookId,
-        title,
-        author,
-        summary,
-        characterBible: conceptGlossary,
-        worldStyle: "OP-OLED Motion System",
-        castImageUrl: "",
-        thoughtLog,
-        status: "researching",
-        progress: "Researching book & chapters…",
-        error: "",
-      });
+  const commitBook = (status: "researching" | "ready" | "error", progress = "", error = "") =>
+    commit(syncServer, "updateBook", {
+      id: bookId,
+      title,
+      author,
+      summary,
+      characterBible: conceptGlossary,
+      worldStyle: "OP-OLED Motion System",
+      castImageUrl: "",
+      thoughtLog,
+      status,
+      progress,
+      error,
     });
 
-    title = researched.title || query;
-    author = researched.author || "";
-    summary = researched.summary || "";
-    conceptGlossary = researched.conceptGlossary || "";
-
-    const chapters = researched.chapters.map((ch, idx) => ({
-      id: `${bookId}-ch${idx + 1}`,
-      number: ch.number || idx + 1,
-      title: ch.title,
-      summary: ch.summary,
-    }));
-
-    for (const ch of chapters) {
+  const chapterId = (index: number) => `${bookId}-ch${index + 1}`;
+  let outlined = 0;
+  // Each chapter is written once. Someone may already have opened it, and that must not be undone.
+  const outlineChapters = (chapters: readonly ResearchedChapter[]) => {
+    for (; outlined < chapters.length; outlined++) {
+      const ch = chapters[outlined]!;
       commit(syncServer, "upsertChapter", {
-        id: ch.id,
+        id: chapterId(outlined),
         bookId,
-        number: ch.number,
+        number: ch.number || outlined + 1,
         title: ch.title,
-        summary: ch.summary,
+        summary: ch.summary || "",
         thoughtLog: "",
         status: "outlined",
         progress: "",
         error: "",
       });
     }
+  };
 
-    commit(syncServer, "updateBook", {
-      id: bookId,
-      title,
-      author,
-      summary,
-      characterBible: conceptGlossary,
-      worldStyle: "OP-OLED Motion System",
-      castImageUrl: "",
-      thoughtLog,
-      status: "ready",
-      progress: "",
-      error: "",
-    });
+  try {
+    const ai = createGeminiClient();
+    const researched = await researchBookWithNeon(
+      ai,
+      query,
+      (thoughts) => {
+        thoughtLog = thoughts;
+        commitBook("researching", "Researching…");
+      },
+      (plan) => {
+        title = plan.title || title;
+        author = plan.author || author;
+        summary = plan.summary || summary;
+        conceptGlossary = plan.conceptGlossary || conceptGlossary;
+        outlineChapters(plan.chapters);
+        commitBook("researching", "Writing the study plan…");
+      },
+    );
 
-    if (chapters[0]) {
-      void runChapterPipeline(syncServer, bookId, chapters[0].id, baseUrl);
-    }
+    title = researched.title || query;
+    author = researched.author || "";
+    summary = researched.summary || "";
+    conceptGlossary = researched.conceptGlossary || "";
+    outlineChapters(researched.chapters);
+    commitBook("ready");
+
+    const first = syncServer.backend.getRecord("chapters", chapterId(0)) as { status?: string } | undefined;
+    if (first?.status === "outlined") void runChapterPipeline(syncServer, bookId, chapterId(0), baseUrl);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    commit(syncServer, "updateBook", {
-      id: bookId,
-      title,
-      author,
-      summary,
-      characterBible: conceptGlossary,
-      worldStyle: "OP-OLED Motion System",
-      castImageUrl: "",
-      thoughtLog,
-      status: "error",
-      progress: "",
-      error: message,
-    });
+    commitBook("error", "", message);
   }
 }
 
@@ -153,7 +145,7 @@ export async function runChapterPipeline(
       summary,
       thoughtLog: "",
       status: "researching",
-      progress: "Researching chapter…",
+      progress: "Researching…",
       error: "",
     });
 
@@ -175,7 +167,7 @@ export async function runChapterPipeline(
           summary,
           thoughtLog,
           status: "researching",
-          progress: "Thinking & researching…",
+          progress: "Researching…",
           error: "",
         });
       },

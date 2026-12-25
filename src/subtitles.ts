@@ -109,8 +109,10 @@ export function buildSubtitleLines(words: readonly TimedWord[]): SubtitleLine[] 
   }
   const lines: SubtitleLine[] = [];
   for (const [sentenceIndex, group] of bySentence.entries()) {
-    for (let i = 0; i < group.length; i += 14) {
-      const slice = group.slice(i, i + 14);
+    // Lines of about the same length, so that a long sentence doesn't end with one word alone.
+    const size = Math.ceil(group.length / Math.ceil(group.length / 14));
+    for (let i = 0; i < group.length; i += size) {
+      const slice = group.slice(i, i + size);
       if (slice.length === 0) continue;
       lines.push({ sentenceIndex, words: slice, start: slice[0]!.start, end: slice[slice.length - 1]!.end });
     }
