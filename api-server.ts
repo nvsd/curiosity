@@ -1,0 +1,96 @@
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { createSyncServer, sqliteSyncBackend, SYNC_CORS_HEADERS } from "doomed/server";
+import { runBookResearchPipeline, runChapterPipeline } from "./server/pipeline";
+import { instituteSync } from "./src/sync";
+
+// Read 1Password local .env FIFO named pipe directly into process.env without logging values.
+const envFile = join(import.meta.dir, ".env");
+if (!process.env.GEMINI_API_KEY && existsSync(envFile)) {
+  try {
+    for (const rawLine of readFileSync(envFile, "utf8").split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const eq = line.indexOf("=");
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && !process.env[key]) process.env[key] = val;
+    }
+  } catch {
+    // 1Password prompt declined or unavailable
+  }
+}
+
+const PORT = Number(process.env.PORT || 4200);
+const BASE_URL = `http://localhost:${PORT}`;
+const DIST_DIR = join(import.meta.dir, "dist");
+const MEDIA_DIR = join(DIST_DIR, "media");
+mkdirSync(MEDIA_DIR, { recursive: true });
+
+const activeBooks = new Set<string>();
+const activeChapters = new Set<string>();
+
+const syncServer = createSyncServer(instituteSync, {
+  backend: sqliteSyncBackend(join(DIST_DIR, "institute-v2.db"), {
+    seed: { books: [], chapters: [], beats: [] },
+  }),
+  mutators: {
+    requestBook: (tx, input, ctx) => {
+      instituteSync.mutators.requestBook.run(tx, input, ctx);
+      if (!activeBooks.has(input.id)) {
+        activeBooks.add(input.id);
+        queueMicrotask(() => {
+          void runBookResearchPipeline(syncServer, input.id, input.query, BASE_URL).finally(() =>
+            activeBooks.delete(input.id),
+          );
+        });
+      }
+    },
+    requestChapter: (tx, input, ctx) => {
+      instituteSync.mutators.requestChapter.run(tx, input, ctx);
+      if (!activeChapters.has(input.chapterId)) {
+        activeChapters.add(input.chapterId);
+        queueMicrotask(() => {
+          void runChapterPipeline(syncServer, input.bookId, input.chapterId, BASE_URL).finally(() =>
+            activeChapters.delete(input.chapterId),
+          );
+        });
+      }
+    },
+  },
+});
+
+const MIME: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".wav": "audio/wav",
+  ".mp3": "audio/mpeg",
+};
+
+const server = Bun.serve({
+  port: PORT,
+  hostname: "localhost",
+  fetch(req, srv) {
+    const url = new URL(req.url);
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: SYNC_CORS_HEADERS });
+    if (url.pathname.startsWith("/media/")) {
+      const fileName = basename(url.pathname);
+      const filePath = join(MEDIA_DIR, fileName);
+      if (existsSync(filePath)) {
+        const ext = fileName.slice(fileName.lastIndexOf(".")).toLowerCase();
+        return new Response(Bun.file(filePath), {
+          headers: { "Content-Type": MIME[ext] ?? "application/octet-stream", ...SYNC_CORS_HEADERS },
+        });
+      }
+      return new Response("Not found", { status: 404, headers: SYNC_CORS_HEADERS });
+    }
+    return syncServer.fetch(req, srv);
+  },
+  websocket: syncServer.websocket,
+});
+
+console.log(`Institute API v2 listening at ${server.url} (GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? "loaded" : "missing"})`);

@@ -1,0 +1,10 @@
+node_modules
+dist
+.doomed
+.env
+.env.*
+.DS_Store
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*

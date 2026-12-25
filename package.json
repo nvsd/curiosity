@@ -1,0 +1,16 @@
+{
+  "name": "institute",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "api": "bun api-server.ts",
+    "web": "doomed web --serve --port 3100",
+    "start": "doomed start",
+    "check": "doomed check",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@google/genai": "^3.11.0",
+    "doomed": "file:/Users/zacknovosad/.gemini/antigravity/worktrees/doomed/void_planet_orbits_13h13/packages/doomed"
+  }
+}
