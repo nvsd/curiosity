@@ -1,6 +1,6 @@
 import type { Lesson } from "./lesson";
 
-/** Two requests that Zack really made. What Zack wrote is only on the screen, exactly as it was. The narrator never reads it out. */
+/** Two requests that Zack really made. What Zack wrote is only on the screen. It starts exactly as it was, and the narrator never reads it out. */
 export const startWithTheOutcome: Lesson = {
   id: "start-with-the-outcome",
   title: "Start with the Outcome",
@@ -36,9 +36,13 @@ The AI will choose the database. You will not know which one it chose. Nobody el
       title: "Turn off GitHub",
       text: `Here is a larger job. Zack is building Vein, a replacement for GitHub. Zack asked Gemini about it, and Gemini answered with a list of technical steps.
 
-That is an *outcome*. It says what a person can do when the work is finished.
+Let's remove Zack's meaningless rambling, and get down to what he really wants.
 
-Vein is Zack's own product, and Zack spelled it wrong. It is still an outcome.
+Oh, look at that. He misspelled his own product. Yikes.
+
+Okay, there. That looks better.
+
+This is an *outcome*. It says what a person can do when the work is finished.
 
 You can check an outcome without reading any code. Which is good, because nobody reads the code.
 
@@ -80,15 +84,18 @@ Anyway.`,
             },
             focus: ["zack", "one", "two", "three", "four"],
           },
-          { on: "That is", set: { gap: null, gemini: null, a: null, b: null, c: null }, focus: ["zack", "one", "two", "three", "four"] },
-          { on: "outcome", focus: ["three"], mark: { text: "the outcome", tone: "good" } },
+          { on: "Let's", set: { gap: null, gemini: null, a: null, b: null, c: null }, focus: ["zack", "one", "two", "three", "four"] },
+          // What is left is still Zack's own words, in the same order.
+          { on: "meaningless", keep: { one: ["turn off GitHub. And"], two: ["work the", "same way"], three: ["in Vane."], four: [] }, focus: ["one", "two", "three", "four"] },
+          { on: "get down to", join: "one", focus: ["one"] },
+          // "Vane" is how it was dictated.
+          { on: "misspelled", focus: ["one"], mark: { text: "Vane", tone: "bad" } },
+          { on: "Okay", set: { one: "turn off GitHub. And work the same way in Vein." }, focus: ["one"] },
+          { on: "looks better", focus: ["one"], mark: { text: "Vein", tone: "good" } },
+          { on: "outcome", focus: ["one"], mark: { text: "turn off GitHub. And work the same way in Vein.", tone: "good" } },
           { on: "a person can do", focus: ["one"], mark: { text: "turn off GitHub", tone: "good" } },
-          { on: "work is finished", focus: ["one", "two", "three"], mark: { text: "work the exact same way", tone: "good" } },
-          // "Vane" is how it was dictated. It stays, and she notices.
-          { on: "Zack's own product", focus: ["job"] },
-          { on: "spelled it wrong", focus: ["three"], mark: { text: "Vane", tone: "bad" } },
-          { on: "still an outcome", focus: ["three"], mark: { text: "the outcome", tone: "good" } },
-          { on: "check an outcome", focus: ["one", "two", "three"] },
+          { on: "work is finished", focus: ["one"], mark: { text: "work the same way", tone: "good" } },
+          { on: "check an outcome", focus: ["one"] },
           { on: "reading any code", set: { end: "", code: "code you have to read    0 lines" }, focus: ["code"], mark: { text: "0 lines", tone: "good" } },
           { on: "nobody reads", set: { code: "code anybody reads       0 lines" }, focus: ["code"], mark: { text: "0 lines", tone: "bad" } },
           { on: "don't PR", set: { code: "pull requests            0" }, focus: ["code"], mark: { text: "0", tone: "good" } },
@@ -96,7 +103,7 @@ Anyway.`,
           { on: "move a ticket", set: { code: "tickets moved            0" }, focus: ["code"], mark: { text: "0", tone: "good" } },
           { on: "find a bug", set: { code: "bugs found               0" }, focus: ["code"], mark: { text: "0", tone: "good" } },
           // She remembers that somebody is watching, and puts it all away.
-          { on: "Anyway", set: { end: null, code: null }, focus: ["zack", "one", "two", "three", "four"] },
+          { on: "Anyway", set: { end: null, code: null }, focus: ["zack", "one"] },
         ],
       },
     },

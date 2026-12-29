@@ -61,6 +61,41 @@ test("An exhibit says what is wrong with it", (t) => {
   t.equal(parseExhibit("nonsense"), null);
 });
 
+test("Kept pieces of a quote move together onto one line, and the rest goes", (t) => {
+  const { words } = parseScriptWords("Remove the rambling, all of it, and then get to the point.");
+  const lines = [
+    { id: "one", text: "I should be able to turn off GitHub. And" },
+    { id: "two", text: "everything should work the same" },
+    { id: "three", text: "or whatever." },
+  ];
+  const keep = { one: ["turn off GitHub. And"], two: ["work", "the same"], three: [] };
+  const exhibit = parseExhibit(JSON.stringify({ lines, steps: [{ on: "remove", keep }, { on: "get", join: "one" }] }))!;
+  t.equal(problemsOf(exhibit, words), []);
+  const frames = framesOf(exhibit, words);
+  t.equal(frames.at(-1)!.lines, { one: "turn off GitHub. And work the same", two: null, three: null });
+
+  const textAt = (atMs: number) => drawExhibit(exhibit, frames, 640, 600, atMs).flatMap((shape) => ("text" in shape ? [shape] : []));
+  t.equal(textAt(frames[2]!.atMs - 1).map(({ text }) => text), ["turn off GitHub. And", "work", "the same"]);
+  const settled = textAt(frames[2]!.atMs + 5000);
+  t.equal(settled.map(({ text }) => text), ["turn off GitHub. And work the same"]);
+  // The last picture of the move is where the line it becomes is.
+  const landed = textAt(frames[2]!.atMs + 979);
+  t.equal(landed.length, 3);
+  for (const { y } of landed) t.equal(Math.round(y!), Math.round(settled[0]!.y!));
+  t.equal(Math.round(landed[0]!.x!), Math.round(settled[0]!.x!));
+  // Pieces that share a height never overlap.
+  for (let ms = 0; ms < 980; ms += 20) {
+    const moving = textAt(frames[2]!.atMs + ms);
+    const advance = (landed[1]!.x! - landed[0]!.x!) / "turn off GitHub. And ".length;
+    for (const a of moving) for (const b of moving) {
+      if (a !== b && a.x! <= b.x! && Math.abs(a.y! - b.y!) < 20) t.equal(a.x! + a.text!.length * advance <= b.x! + 1, true);
+    }
+  }
+
+  const wrong = parseExhibit(JSON.stringify({ lines, steps: [{ on: "remove", join: "one" }, { on: "rambling", keep: { one: ["turn on"] } }] }))!;
+  t.equal(problemsOf(wrong, words).length, 2);
+});
+
 test("Every part of the lessons that come with the app draws from start to end", (t) => {
   for (const { text, exhibit } of LESSONS.flatMap(({ parts }) => parts)) {
     const { words, durationMs } = parseScriptWords(text);

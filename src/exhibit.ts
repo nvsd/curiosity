@@ -15,6 +15,10 @@ export interface Step {
   /** Colors this piece of a line until the next step. */
   mark?: { text: string; tone: Tone };
   cast?: Record<string, CastState>;
+  /** Everything in these lines fades out, except these pieces of them. */
+  keep?: Record<string, string[]>;
+  /** The pieces that were kept move together onto this line, in order. */
+  join?: string;
 }
 
 /** The thing the lesson is about, as text on the screen, and how it changes. */
@@ -32,6 +36,10 @@ export interface Frame {
   cast: Record<string, CastState>;
   focus: readonly string[];
   mark: Step["mark"];
+  /** The pieces still showing in lines that lost the rest of their text. */
+  kept: Record<string, readonly string[]>;
+  /** The line that pieces move onto in this frame. */
+  join: string | undefined;
 }
 
 const TONES = ["good", "bad", "note"];
@@ -44,12 +52,14 @@ const isLine = (value: unknown): value is string | null => value === null || typ
 
 function isStep(value: unknown): value is Step {
   if (!isRecord(value) || typeof value.on !== "string") return false;
-  const { set, focus, mark, cast } = value;
+  const { set, focus, mark, cast, keep, join } = value;
   return (
     (set === undefined || (isRecord(set) && Object.values(set).every(isLine))) &&
     (focus === undefined || (Array.isArray(focus) && focus.every((id) => typeof id === "string"))) &&
     (mark === undefined || (isRecord(mark) && typeof mark.text === "string" && TONES.includes(mark.tone as string))) &&
-    (cast === undefined || (isRecord(cast) && Object.values(cast).every((state) => STATES.includes(state as string))))
+    (cast === undefined || (isRecord(cast) && Object.values(cast).every((state) => STATES.includes(state as string)))) &&
+    (keep === undefined || (isRecord(keep) && Object.values(keep).every((pieces) => Array.isArray(pieces) && pieces.every((piece) => typeof piece === "string")))) &&
+    (join === undefined || typeof join === "string")
   );
 }
 
@@ -66,13 +76,29 @@ export function parseExhibit(json: string): Exhibit | null {
   }
 }
 
-const frameAfter = (last: Frame, step: Step, atMs: number): Frame => ({
-  atMs,
-  lines: { ...last.lines, ...step.set },
-  cast: { ...last.cast, ...step.cast },
-  focus: step.focus ?? [],
-  mark: step.mark,
-});
+/** The lines after the kept pieces moved together: one line has them all, and the lines they came from are gone. */
+function joined(lines: Frame["lines"], kept: Frame["kept"], onto: string): Frame["lines"] {
+  const from = Object.keys(lines).filter((id) => kept[id]);
+  const text = from.flatMap((id) => kept[id]!).join(" ");
+  return { ...lines, ...Object.fromEntries(from.map((id) => [id, null])), [onto]: text };
+}
+
+function frameAfter(last: Frame, { set = {}, cast, focus = [], mark, keep, join }: Step, atMs: number): Frame {
+  const lines = { ...(join ? joined(last.lines, last.kept, join) : last.lines), ...set };
+  const kept = join ? {} : { ...Object.fromEntries(Object.entries(last.kept).filter(([id]) => !(id in set))), ...keep };
+  return { atMs, lines, cast: { ...last.cast, ...cast }, focus, mark, kept, join };
+}
+
+/** Where each piece is in a text, one after the other. A piece that isn't there is left out. */
+export function piecesOf(text: string, pieces: readonly string[]): { from: number; to: number }[] {
+  let after = 0;
+  return pieces.flatMap((piece) => {
+    const from = text.indexOf(piece, after);
+    if (from < 0) return [];
+    after = from + piece.length;
+    return [{ from, to: after }];
+  });
+}
 
 /** Every state of the exhibit, each with the time that its word is said. A step whose words are never said is left out. */
 export function framesOf(exhibit: Exhibit, words: readonly TimedWord[]): Frame[] {
@@ -82,6 +108,8 @@ export function framesOf(exhibit: Exhibit, words: readonly TimedWord[]): Frame[]
     cast: Object.fromEntries((exhibit.cast ?? []).map(({ id }) => [id, "idle" as const])),
     focus: [],
     mark: undefined,
+    kept: {},
+    join: undefined,
   };
   const frames = [last];
   let from = 0;
@@ -100,21 +128,32 @@ export function problemsOf(exhibit: Exhibit, words: readonly TimedWord[]): strin
   const problems: string[] = [];
   const lines = new Set(exhibit.lines.map(({ id }) => id));
   const cast = new Set((exhibit.cast ?? []).map(({ id }) => id));
-  const shown: Record<string, string | null> = Object.fromEntries(exhibit.lines.map(({ id, text }) => [id, text]));
+  let kept: Record<string, readonly string[]> = {};
+  let shown: Record<string, string | null> = Object.fromEntries(exhibit.lines.map(({ id, text }) => [id, text]));
   if (exhibit.lines.length > MOST_LINES) problems.push(`There are ${exhibit.lines.length} lines. ${MOST_LINES} is the most that fits.`);
   const tooLong = (text: string | null) => {
     if (text && text.length > MOST_CHARACTERS) problems.push(`"${text}" is longer than ${MOST_CHARACTERS} characters.`);
   };
   exhibit.lines.forEach(({ text }) => tooLong(text));
   let from = 0;
-  for (const { on, set = {}, focus = [], mark, cast: states = {} } of exhibit.steps) {
+  for (const { on, set = {}, focus = [], mark, cast: states = {}, keep = {}, join } of exhibit.steps) {
     const index = matchPhrase(words, on, from);
     if (index < 0) problems.push(`"${on}" isn't said after the step before it.`);
     else from = index;
-    for (const id of [...Object.keys(set), ...focus]) if (!lines.has(id)) problems.push(`The step on "${on}" uses the line "${id}", which doesn't exist.`);
+    for (const id of [...Object.keys(set), ...focus, ...Object.keys(keep), ...(join ? [join] : [])]) if (!lines.has(id)) problems.push(`The step on "${on}" uses the line "${id}", which doesn't exist.`);
     for (const id of Object.keys(states)) if (!cast.has(id)) problems.push(`The step on "${on}" uses the cast member "${id}", which doesn't exist.`);
     Object.values(set).forEach(tooLong);
+    if (join) {
+      if (Object.keys(kept).length === 0) problems.push(`The step on "${on}" joins pieces, but no step before it kept any.`);
+      shown = joined(shown, kept, join);
+      tooLong(shown[join] ?? null);
+      kept = {};
+    }
     Object.assign(shown, set);
+    for (const [id, pieces] of Object.entries(keep)) {
+      if (piecesOf(shown[id] ?? "", pieces).length < pieces.length) problems.push(`The step on "${on}" keeps pieces that aren't in the line "${id}", in that order.`);
+    }
+    Object.assign(kept, keep);
     if (mark && !Object.values(shown).some((text) => text?.includes(mark.text))) problems.push(`The step on "${on}" marks "${mark.text}", which isn't on the screen.`);
   }
   return problems;

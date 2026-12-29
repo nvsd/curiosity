@@ -1,11 +1,17 @@
 import { clamp, type Drawing, ease, lerp } from "doomed";
-import type { CastState, Exhibit, Frame, Tone } from "./exhibit";
+import { type CastState, type Exhibit, type Frame, piecesOf, type Tone } from "./exhibit";
 
 const INK = { text: 0xe8e8e3, string: 0x7ab8ff, number: 0xc9a2ff, comment: 0x6f737c, good: 0x4ade80, bad: 0xff6b5e, note: 0xffd166, idle: 0x3a3e47 } as const;
 const TONE: Record<Tone, number> = { good: INK.good, bad: INK.bad, note: INK.note };
 const CAST: Record<CastState, number> = { idle: INK.idle, working: INK.string, done: INK.good, failed: INK.bad };
 
 const CHANGE_MS = 340;
+/** Words that aren't kept go one after the other. */
+const FADE_MS = 260;
+const FADE_ALL_MS = 900;
+/** Kept pieces slide sideways to their place first, and then rise onto one line, so they never cross. */
+const SLIDE_MS = 520;
+const RISE_MS = 460;
 const FLASH_MS = 1100;
 const DIM = 0.3;
 /** Width of a monospace character, and height of a line, for each font size. */
@@ -75,6 +81,17 @@ function drawTile(shapes: Drawing[], x: number, y: number, name: string, state: 
   shapes.push({ x, y: y + TILE + 12, text: name, size: "sm", mono: true, align: "center", color: INK.text, alpha: state === "idle" ? 0.5 : 1 });
 }
 
+/** Draws a line that keeps only some pieces. The other words fade out in reading order. */
+function drawKept(shapes: Drawing[], text: string, pieces: readonly string[], x: number, y: number, alpha: number, size: Size, sinceMs: number, order: number): void {
+  const kept = piecesOf(text, pieces);
+  for (const { from, to } of kept) drawText(shapes, text, from, to, x + from * size.advance, y, alpha, size);
+  for (const { 0: word, index } of text.matchAll(/\S+/g)) {
+    if (kept.some(({ from, to }) => index >= from && index < to)) continue;
+    const startMs = (order + index / Math.max(1, text.length)) * (FADE_ALL_MS - FADE_MS);
+    drawText(shapes, text, index, index + word.length, x + index * size.advance, y, alpha * (1 - clamp((sinceMs - startMs) / FADE_MS, 0, 1)), size);
+  }
+}
+
 /** The line that a mark is on. When more than one has its text, it is the one in focus. */
 function lineOfMark({ lines }: Exhibit, frame: Frame): string | undefined {
   const { mark, focus } = frame;
@@ -90,7 +107,7 @@ export function drawExhibit(exhibit: Exhibit, frames: readonly Frame[], width: n
   const after = frames[now]!;
   const before = frames[now - 1] ?? after;
   const sinceMs = atMs - after.atMs;
-  const p = before === after ? 1 : ease(clamp(sinceMs / CHANGE_MS, 0, 1), "inOut");
+  const p = before === after ? 1 : ease(clamp(after.join ? (sinceMs - SLIDE_MS) / RISE_MS : sinceMs / CHANGE_MS, 0, 1), "inOut");
 
   // The widest and the tallest state decide the size, so nothing jumps when a line grows.
   const longest = Math.max(1, ...frames.flatMap(({ lines }) => Object.values(lines).map((text) => text?.length ?? 0)));
@@ -116,6 +133,27 @@ export function drawExhibit(exhibit: Exhibit, frames: readonly Frame[], width: n
   }
 
   const marked = lineOfMark(exhibit, after);
+  const keptIds = exhibit.lines.map(({ id }) => id).filter((id) => after.kept[id]);
+  // While pieces move together, their old lines aren't drawn: each piece goes from where it was to its place on the new line.
+  const joining = after.join !== undefined && sinceMs < SLIDE_MS + RISE_MS;
+  if (joining) {
+    const topsIn = (frame: Frame) => {
+      const count = exhibit.lines.filter(({ id }) => shownIn(frame, id)).length;
+      let top = (height - castHeight - count * size.line) / 2 + castHeight;
+      return Object.fromEntries(exhibit.lines.map(({ id }) => [id, (top += shownIn(frame, id) * size.line) - shownIn(frame, id) * size.line]));
+    };
+    const was = topsIn(before);
+    const is = topsIn(after)[after.join!]!;
+    const slid = ease(clamp(sinceMs / SLIDE_MS, 0, 1), "inOut");
+    let column = 0;
+    for (const { id } of exhibit.lines) {
+      const text = before.lines[id] ?? "";
+      for (const { from, to } of piecesOf(text, before.kept[id] ?? [])) {
+        drawText(shapes, text, from, to, left + lerp(from, column, slid) * size.advance, lerp(was[id]!, is, p), 1, size);
+        column += to - from + 1;
+      }
+    }
+  }
   exhibit.lines.forEach(({ id }, i) => {
     const row = rows[i]!;
     if (row <= 0) return;
@@ -125,6 +163,13 @@ export function drawExhibit(exhibit: Exhibit, frames: readonly Frame[], width: n
     const alpha = row * lerp(light(before), light(after), p);
     const top = y;
     y += row * size.line;
+    if (joining && (id === after.join || before.kept[id])) return;
+    if (after.kept[id] && text !== null) {
+      const isNew = !before.kept[id];
+      if (after.mark && id === marked) drawMark(shapes, text, after.mark, left, top, size, p);
+      drawKept(shapes, text, after.kept[id], left, top, alpha, size, isNew ? sinceMs : FADE_ALL_MS, keptIds.indexOf(id) / keptIds.length);
+      return;
+    }
 
     if (text === null || old === null || old === text) {
       const isNew = old === null && text !== null;
