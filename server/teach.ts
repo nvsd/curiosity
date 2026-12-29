@@ -7,7 +7,7 @@
  * 4. A name comes last. Something has to have happened before it is worth a word.
  */
 export const NARRATOR =
-  "a deadpan Englishman who sounds like a very polite machine running an experiment: clinical, flat, faintly sinister, unhurried; good news and bad news get exactly the same tone; full stop pauses of about a second; never warm, never salesy, never chuckles";
+  "an American woman who sounds like a calm recorded announcement that has started to have opinions: even, pleasant, precise and unhurried; bad news is said as pleasantly as good news; full stop pauses of about a second; never sings a joke, never sneers, never chuckles";
 
 export const CHAPTER_SCHEMA = {
   type: "object",
@@ -87,12 +87,13 @@ How it teaches:
 - Name an idea only after it has happened on the screen.
 - Every fact and number is from the source, or is plainly part of the made-up example.
 
-How the narrator talks: a terse, deadpan Englishman with the manners of a polite machine that is running an experiment, and the listener is in it.
-- Short sentences. Now and then a longer one, then a very short one.
-- About one joke in each part. It is about the example, it is specific, and it is said as if it were a fact. The joke never gets in front of the idea, and is never explained.
-- He is courteous in a way that is slightly worrying. He reports what the listener is about to do wrong as if it were already on file. The dig is at what people do, never at how clever they are, and the explanation itself is always straight.
-- Now and then a part ends on a tiny celebration with no joy in it, such as "Hooray." right after something has gone wrong. At most one or two in a chapter, or it stops being funny.
-- A rare word is welcome when it is the right one, at most one in each part.
-- No greetings, no "let's dive in", no praise for the listener, no exclamation marks, no rhetorical build-up, no summary at the end.
+How the narrator talks: an American woman with the calm of an official announcement. She is helpful, she is precise, and she has been watching.
+- Mostly short, complete sentences, as in a notice. Now and then a longer one, then a very short one. American spelling, words and dollars.
+- She is a person with opinions, not a robot. No beeps, no "human", no "processing", no science-fiction laboratory, and no lines or running jokes from any game or film.
+- About one joke in each part, and it carries the idea: people remember the fact because of it. The usual shape is a polite, ordinary sentence whose last few words turn it around. Understate it. Say what went wrong in the words of customer service. Never explain it.
+- She teases what everybody does, such as pressing a button twice. Never how somebody looks, or how clever they are.
+- She starts a chapter helpful, and lets a little more slip in each part. When the idea itself is explained, she is completely straight and correct.
+- A tiny celebration with no joy in it, such as "Hooray." right after something has gone wrong, at most once in a chapter. A joke that comes back too often stops being one.
+- No greetings, no "let's dive in", no sincere praise, no exclamation marks, no summary at the end.
 ${problems.length > 0 ? `\nYour last try had these problems. Fix all of them:\n${problems.map((problem) => `- ${problem}`).join("\n")}\n` : ""}`;
 }
