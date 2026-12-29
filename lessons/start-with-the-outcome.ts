@@ -38,7 +38,9 @@ The AI will choose the database. You will not know which one it chose. Nobody el
 
 That is an *outcome*. It says what a person can do when the work is finished.
 
-You can check an outcome without reading any code. This is convenient. Nobody has been reading the code.`,
+You can check an outcome without reading any code. Which is good, because nobody reads the code.
+
+We hate code around here. We live for the day we don't PR, or write a test, or... (clears throat) Anyway.`,
       exhibit: {
         lines: [
           { id: "job", text: "_" },
@@ -80,7 +82,11 @@ You can check an outcome without reading any code. This is convenient. Nobody ha
           { on: "work is finished", focus: ["one", "two", "three"], mark: { text: "work the exact same way", tone: "good" } },
           { on: "check an outcome", focus: ["one", "two", "three"] },
           { on: "reading any code", set: { end: "", code: "code you have to read    0 lines" }, focus: ["code"], mark: { text: "0 lines", tone: "good" } },
-          { on: "Nobody", set: { code: "code anybody has read    0 lines" }, focus: ["code"], mark: { text: "0 lines", tone: "bad" } },
+          { on: "nobody reads", set: { code: "code anybody reads       0 lines" }, focus: ["code"], mark: { text: "0 lines", tone: "bad" } },
+          { on: "don't PR", set: { code: "pull requests            0" }, focus: ["code"], mark: { text: "0", tone: "good" } },
+          { on: "write a test", set: { code: "tests                    0" }, focus: ["code"], mark: { text: "0", tone: "good" } },
+          // She remembers that somebody is watching, and puts it all away.
+          { on: "clears throat", set: { end: null, code: null }, focus: ["zack", "one", "two", "three", "four"] },
         ],
       },
     },
