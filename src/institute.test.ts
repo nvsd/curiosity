@@ -52,6 +52,25 @@ test("Kinetic simulation scenes parse and render shapes across time", (t) => {
   t.equal(early.length > 5 && late.length > 5, true);
 });
 
+const SIM_IDS = ["guardrail-bypass", "test-vs-screen", "wide-fanout", "plan-pruning", "model-router", "mockup-morph", "agent-doorway", "film-harness", "root-cause-tree", "daily-retro", "bwf-git-river", "fg-coach-loop"];
+
+test("Every illustrated scene draws from start to end, the same each time, with any recording", (t) => {
+  const { words, durationMs } = parseScriptWords("A recording that has none of the words the scenes wait for.");
+  for (const id of SIM_IDS) {
+    const scene = parseMotionScene(JSON.stringify({ kind: "sim", id, kicker: "" }))!;
+    for (const [spoken, length] of [[words, durationMs], [[], 55_000]] as const) {
+      for (let i = 0; i <= 20; i++) {
+        const draw = () => JSON.stringify(buildMotionShapes(scene, 1200, 580, spoken, length, (length * i) / 20));
+        const drawn = draw();
+        t.equal(drawn.length > 200, true);
+        // A number that isn't one is written as null.
+        t.equal(drawn.includes("null"), false);
+        t.equal(draw() === drawn, true);
+      }
+    }
+  }
+});
+
 const FIRST_LABELS = ["REACH", "LOYALTY MYTH", "LIGHT BUYERS", "MARKET LEADER", "PHYSICAL", "BASELINE"];
 
 test("Every kind of scene parses and shows its first item from the start", (t) => {

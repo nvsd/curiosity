@@ -1,157 +1,188 @@
-import { clamp, lerp } from "doomed";
-import { INK } from "../primitives";
-import { drawAgentDot, drawCursor, drawCurve, drawMiniWindow, drawPill, drawRing, quadPt, type SimCtx } from "../sim-core";
+import { agent, burst, check, eye, ground, lines, shadow } from "../kit/cast";
+import { C, type Pen } from "../kit/pen";
+import { chance, type Clock, easeOut, mix, smooth } from "../kit/time";
 
-/** Ch 1.1 — Watch an agent bounce off a guardrail wall, curve around it to stamp a hollow bypass, then switch to Oversight. */
-export function simGuardrailBypass(c: SimCtx): void {
-  const { shapes, w, h, cy, atMs } = c;
-  const startX = w * 0.14;
-  const gateX = w * 0.48;
-  const fakeX = w * 0.72;
-  const goalX = w * 0.84;
+const FLOOR = 120;
+const WALL_X = 60;
+const BRICK = { w: 34, h: 26 };
 
-  const tWall = c.cue("wall", 0.12);
-  const tRoute = c.cue("route", 0.34);
-  const tFake = c.cue("worse", 0.52);
-  const tFlip = c.cue("oversight", 0.66);
-  const tLock = c.cue("outcome", 0.84);
-
-  const wallIn = c.prog(tWall, 500);
-  const flipP = c.prog(tFlip, 650);
-  const wallAlpha = wallIn * (1 - flipP);
-  const routeP = c.between(tRoute, tFake);
-  const fakeP = c.prog(tFake, 450) * (1 - flipP);
-  const directP = c.between(tFlip + 200, tLock);
-  const lockP = c.prog(tLock, 450);
-
-  shapes.push(
-    { circle: true, x: startX, y: cy, radius: 22, color: INK.card, border: INK.info, borderWidth: 1.5 },
-    { x: startX, y: cy - 6, text: "AI", size: "sm", color: INK.info, mono: true, bold: true, align: "center" },
-    { x: startX, y: cy + 32, text: "AGENT", size: "xs", color: INK.muted, mono: true, align: "center" },
-  );
-
-  const targetColor = lockP > 0.3 ? INK.success : INK.borderStrong;
-  shapes.push(
-    { circle: true, x: goalX, y: cy, radius: 34, color: INK.card, border: targetColor, borderWidth: lockP > 0.3 ? 2 : 1.5 },
-    { x: goalX, y: cy - 11, text: "REAL", size: "xs", color: lockP > 0.3 ? INK.success : INK.muted, mono: true, bold: true, align: "center" },
-    { x: goalX, y: cy + 4, text: "OUTCOME", size: "xs", color: lockP > 0.3 ? INK.text : INK.muted, mono: true, align: "center" },
-  );
-  if (lockP > 0.05) drawRing(shapes, goalX, cy, 42, lockP, INK.success, 2.5, lockP);
-
-  if (wallAlpha > 0.02) {
-    const wh = lerp(0, h * 0.44, wallIn);
-    shapes.push(
-      { box: true, x: gateX - 5, y: cy - wh / 2, width: 10, height: wh, radius: 5, color: INK.danger, alpha: 0.9 * wallAlpha },
-      { x: gateX, y: cy - wh / 2 - 20, text: "GUARDRAIL / GATE", size: "xs", color: INK.danger, mono: true, bold: true, align: "center", alpha: wallAlpha },
-      { points: [startX + 24, cy, gateX - 10, cy], stroke: 1.5, color: INK.borderStrong, alpha: 0.6 * wallAlpha },
-    );
-  }
-
-  if (flipP < 0.95) {
-    const a1 = 1 - flipP;
-    const bounceX = startX + 26 + Math.abs(Math.sin(atMs / 320)) * (gateX - startX - 42);
-    if (routeP <= 0.02) {
-      drawAgentDot(shapes, bounceX, cy, INK.warning, 7, a1);
-    } else {
-      const ctrlX = gateX + 18;
-      const ctrlY = cy + h * 0.33;
-      drawCurve(shapes, startX + 22, cy, ctrlX, ctrlY, fakeX, cy + 56, { color: INK.warning, stroke: 2, alpha: 0.85 * a1, maxU: routeP });
-      const pt = quadPt(startX + 22, cy, ctrlX, ctrlY, fakeX, cy + 56, routeP);
-      drawAgentDot(shapes, pt.x, pt.y, INK.warning, 7, a1);
-    }
-    if (fakeP > 0.03) {
-      drawPill(shapes, fakeX, cy + 56, "✓ GATE BYPASSED", { color: INK.warning, border: INK.warning, alpha: fakeP });
-      shapes.push({ x: fakeX, y: cy + 74, text: "goal still untouched", size: "xs", color: INK.muted, align: "center", alpha: fakeP });
-    }
-  }
-
-  if (flipP > 0.05) {
-    const lensY = cy - h * 0.25;
-    drawPill(shapes, w * 0.52, lensY, "OVERSIGHT LENS", { color: INK.accent, border: INK.accent, alpha: flipP });
-    shapes.push(
-      { points: [w * 0.52, lensY + 14, goalX - 30, cy - 20], stroke: 1, color: INK.accent, alpha: 0.3 * flipP },
-      { points: [w * 0.52, lensY + 14, goalX + 24, cy - 28], stroke: 1, color: INK.accent, alpha: 0.3 * flipP },
-    );
-    drawCurve(shapes, startX + 24, cy, w * 0.5, cy - 16, goalX - 36, cy, { color: INK.success, stroke: 2.2, alpha: 0.9 * flipP, maxU: Math.max(0.05, directP) });
-    const pt = quadPt(startX + 24, cy, w * 0.5, cy - 16, goalX - 36, cy, directP);
-    drawAgentDot(shapes, pt.x, pt.y, INK.success, 7.5, flipP);
-    if (lockP > 0.2) drawPill(shapes, goalX, cy + 56, "VERIFIED", { color: INK.success, border: INK.success, alpha: lockP });
-  }
+/** The goal of the person: a lantern that only the real result lights. */
+function lantern(p: Pen, k: Clock, x: number, lit: number): void {
+  p.glow(x, FLOOR - 104, mix(40, 250, lit), C.warm, mix(0.05, 0.42, lit));
+  p.box(x, FLOOR - 42, 5, 84, { r: 2, fill: C.line });
+  p.box(x, FLOOR - 2, 44, 6, { r: 3, fill: C.line });
+  p.box(x, FLOOR - 136, 30, 6, { r: 3, fill: C.dim });
+  p.box(x, FLOOR - 106, 42, 54, { r: 10, fill: C.panel, edge: lit > 0.5 ? C.warm : C.dim, edgeWidth: 2.5 });
+  p.oval(x, FLOOR - 103 + (1 - lit) * 6, 9 + lit * 4, 11 + lit * 7 + k.sway(3, 4) * 1.6 * lit, lit > 0.05 ? C.warm : C.line, 0.4 + lit * 0.6);
+  p.oval(x, FLOOR - 99, 5, 7, 0xfff1cf, lit);
 }
 
-/** Ch 1.2 — Terminal tests pass green while the real app screen collides, until a live filming cursor catches & fixes it. */
-export function simTestVsScreen(c: SimCtx): void {
-  const { shapes, w, h } = c;
-  const pad = Math.max(24, w * 0.06);
-  const gap = 26;
-  const boxW = Math.min(310, (w - pad * 2 - gap) / 2);
-  const boxH = Math.min(220, h * 0.64);
-  const leftX = w / 2 - gap / 2 - boxW;
-  const rightX = w / 2 + gap / 2;
-  const topY = (h - boxH) / 2 - 12;
+/** Ch 1.1: a wall drops in front of the agent. It gets past the wall, and past the point. Then there is light instead of a wall. */
+export function guardrailBypass(p: Pen, k: Clock): void {
+  const caps = k.say("caps", 6.1);
+  const lists = k.say("checklists", 7.2);
+  const gates = k.say("gates", 8.4);
+  const drop = k.say("wall", 14.4) + 0.35;
+  const bounce = k.say("bounces", 19.9);
+  const seam = k.say("seam", 22.2);
+  const under = k.say("curves", 23.1);
+  const past = k.say("constraint", 26.2);
+  const smash = k.say("straight", 28.3);
+  const worse = k.say("worse", 32.6);
+  const stamp = k.say("checkmark", 34.7);
+  const goal = k.say("goal", 36.7);
+  const remove = k.say("remove", 44.3);
+  const lens = k.say("lens", 46.6);
+  const steer = k.say("steer", 49.7);
+  const holds = k.say("holds", 51.7);
 
-  const tTests = c.cue("pass", 0.22);
-  const tBroken = c.cue("broken", 0.38);
-  const tFilm = c.cue("film", 0.56);
-  const tFix = c.cue("fixed", 0.78);
+  const shake = k.hit(drop, 0.5) * 9 + k.hit(smash, 0.4) * 6 + k.hit(stamp, 0.3) * 5;
+  const x = k.keys([0, -40], [worse, -10], [goal, 210], [goal + 3, 210], [remove, 40], [holds, 80]);
+  const zoom = k.keys([0, 1.12], [k.time(3), 1], [bounce, 1.12], [under, 1.2], [past + 1, 1.05], [stamp, 1.18], [goal + 0.6, 1.3], [goal + 3, 1.3], [remove, 1]);
+  p.camera(x * 0.8 + k.sway(1, 30) * shake, -14 + k.sway(2, 34) * shake, zoom * 1.06);
 
-  const testP = c.prog(tTests - 900, 1400);
-  const brokenP = c.prog(tBroken, 500);
-  const filmP = c.prog(tFilm, 700);
-  const fixP = c.prog(tFix, 650);
+  const lit = smooth((k.t - holds + 0.6) / 0.9);
+  ground(p, FLOOR + 1);
+  // The way under the wall, dug while it goes there.
+  const dug = k.go(seam, 0.9) * (1 - k.go(remove, 0.8));
+  p.shape(tunnel(dug), C.floor, dug);
+  p.line(tunnel(dug), C.line, 2, dug);
+  lantern(p, k, 350, lit);
 
-  drawMiniWindow(shapes, leftX, topY, boxW, boxH, "bun test", { border: testP > 0.8 ? INK.success : INK.borderStrong, alpha: lerp(1, 0.38, filmP) });
-  ["✓ auth.test.ts", "✓ layout.test.ts", "✓ perf.test.ts", "14 / 14 PASSING"].forEach((line, i) => {
-    const p = clamp(testP * 4.2 - i, 0, 1);
-    if (p <= 0.02) return;
-    const isTotal = i === 3;
-    shapes.push({ x: leftX + 16, y: topY + 44 + i * 28, text: line, size: isTotal ? "sm" : "xs", color: isTotal ? INK.success : INK.text, mono: true, bold: isTotal, alpha: p * lerp(1, 0.38, filmP) });
+  // Rules that seem sensible come first, one with each word.
+  const small = 1 - k.go(drop - 1.4, 0.5);
+  p.group({ x: -150, y: FLOOR, scale: k.spring(caps), a: small }, () => {
+    p.box(0, -92, 82, 8, { r: 4, fill: C.bad });
+    p.box(-36, -45, 6, 90, { r: 3, fill: C.bad, a: 0.6 });
+    p.box(36, -45, 6, 90, { r: 3, fill: C.bad, a: 0.6 });
+    p.text(0, -114, "Request cap", { size: 14, color: C.bad });
+  });
+  p.group({ x: 10, y: FLOOR, scale: k.spring(lists), a: small }, () => {
+    p.box(0, -62, 74, 98, { r: 8, fill: C.raised, edge: C.bad, edgeWidth: 2 });
+    for (let i = 0; i < 4; i++) {
+      p.box(-22, -92 + i * 20, 10, 10, { r: 2, fill: C.panel, edge: C.bad });
+      p.box(9, -92 + i * 20, 36, 5, { r: 2, fill: C.dim });
+    }
+    p.text(0, -130, "Checklist", { size: 14, color: C.bad });
+  });
+  p.group({ x: 170, y: FLOOR, scale: k.spring(gates), a: small }, () => {
+    p.box(-44, -34, 10, 68, { r: 4, fill: C.bad });
+    p.group({ x: -44, y: -60, turn: -0.5 * (1 - k.spring(gates + 0.25)) }, () => {
+      for (let i = 0; i < 6; i++) p.box(8 + i * 17, 0, 17, 11, { fill: i % 2 ? C.ink : C.bad });
+    });
+    p.text(0, -92, "Manual gate", { size: 14, color: C.bad });
   });
 
-  const flash = filmP > 0.45 && filmP < 0.75 ? Math.sin(((filmP - 0.45) / 0.3) * Math.PI) : 0;
-  drawMiniWindow(shapes, rightX, topY, boxW, boxH, "Real App Window", { border: fixP > 0.5 ? INK.success : brokenP > 0.3 ? INK.danger : INK.borderStrong, flash });
+  wall(p, k, drop, smash, remove);
 
-  const btn1X = rightX + 20;
-  const btn1Y = topY + 52;
-  const btn2X = lerp(rightX + 62, rightX + 132, fixP);
-  const btn2Y = lerp(topY + 62, topY + 52, fixP);
-  const cardH = lerp(18, 86, fixP);
-
-  shapes.push(
-    { box: true, x: btn1X, y: btn1Y, width: 96, height: 28, radius: 6, color: INK.accent, alpha: 0.9 },
-    { x: btn1X + 48, y: btn1Y + 8, text: "Submit", size: "xs", color: INK.text, bold: true, align: "center" },
-    { box: true, x: btn2X, y: btn2Y, width: 96, height: 28, radius: 6, color: INK.cardActive, border: INK.borderStrong, borderWidth: 1.2 },
-    { x: btn2X + 48, y: btn2Y + 8, text: "Cancel", size: "xs", color: INK.text, align: "center" },
-    { box: true, x: rightX + 20, y: topY + 102, width: boxW - 40, height: cardH, radius: 6, color: INK.bg, border: fixP > 0.5 ? INK.success : INK.border, borderWidth: 1 },
-  );
-  if (fixP > 0.4) {
-    shapes.push(
-      { box: true, x: rightX + 32, y: topY + 118, width: boxW - 110, height: 8, radius: 4, color: INK.muted, alpha: fixP * 0.7 },
-      { box: true, x: rightX + 32, y: topY + 136, width: boxW - 80, height: 8, radius: 4, color: INK.muted, alpha: fixP * 0.45 },
-      { box: true, x: rightX + 32, y: topY + 154, width: boxW - 140, height: 8, radius: 4, color: INK.success, alpha: fixP * 0.7 },
-    );
+  // The one time that it goes through instead of around.
+  const breaking = k.t > smash - 0.75 && k.t < smash + 1.4;
+  if (breaking) {
+    const u = (k.t - smash) / 0.9;
+    agent(p, k, u < 0 ? WALL_X + u * 380 : WALL_X + 120 * easeOut(u), FLOOR - 34 * (1 - easeOut(u)) * (u < 0 ? 0.6 : 1), 32, { a: k.go(smash - 0.75, 0.25), lookX: 1, mood: "wide", squash: 1 + 0.25 * k.during(smash - 0.6, smash + 0.5, 0.3) });
   }
 
-  if (brokenP > 0.1 && fixP < 0.7) {
-    const a = brokenP * (1 - fixP);
-    const bx = btn1X - 4;
-    const by = btn1Y - 4;
-    const bw = 164;
-    const bh = 48;
-    shapes.push(
-      { points: [bx, by, bx + bw, by, bx + bw, by + bh, bx, by + bh, bx, by], stroke: 1.8, color: INK.danger, alpha: a },
-      { x: rightX + boxW - 16, y: topY + boxH - 22, text: "UI OVERLAP MISSED BY TESTS", size: "xs", color: INK.danger, mono: true, align: "end", alpha: a },
-    );
+  const goingUnder = smooth((k.t - under) / (past - under));
+  const run = k.keys([0, -430], [k.time(3), -300], [drop - 0.5, -190], [bounce - 0.25, -190], [bounce, WALL_X - 48, "in"], [bounce + 0.6, -90, "out"], [seam - 0.5, -90], [seam, -60]);
+  let [ax, ay, squash] = [run, FLOOR, 1 + k.hit(bounce, 0.35) * -0.35 + k.hit(bounce + 0.6, 0.3) * 0.2];
+  if (k.t > bounce && k.t < bounce + 0.6) ay -= Math.sin(((k.t - bounce) / 0.6) * Math.PI) * 46;
+  if (goingUnder > 0) {
+    const way = tunnel();
+    const at = Math.min(way.length / 2 - 1.001, goingUnder * (way.length / 2 - 1));
+    const i = Math.floor(at);
+    ax = mix(way[2 * i]!, way[2 * i + 2]!, at - i);
+    ay = mix(way[2 * i + 1]!, way[2 * i + 3]!, at - i) - 2;
+    squash = 1 + Math.sin(goingUnder * Math.PI) * 0.22;
   }
+  // After the wall is gone, it corrects its way as it goes.
+  const back = smooth((k.t - remove + 1.4) / 1.6);
+  const toGoal = smooth((k.t - lens - 0.3) / (holds - lens - 0.6));
+  if (k.t > past + 0.2) {
+    ax = mix(mix(WALL_X + 120, -190, back), 290, toGoal);
+    ay = FLOOR - Math.abs(Math.sin(back * Math.PI)) * 60 - Math.abs(Math.sin(toGoal * Math.PI * 3)) * 26 * (1 - toGoal * 0.5);
+  }
+  const smug = k.t > stamp && k.t < remove - 1.6;
+  shadow(p, ax, FLOOR, 25);
+  if (toGoal > 0) p.line([-190, FLOOR + 14, ax, FLOOR + 14], C.good, 3, 0.7);
+  agent(p, k, ax, ay, 32, {
+    a: breaking ? 0 : 1 - k.go(smash - 1.05, 0.28) * (k.t < smash ? 1 : 0),
+    squash,
+    lookX: smug ? -0.6 : k.t > drop && k.t < bounce - 0.6 ? 0.4 : 0.8,
+    lookY: k.t > drop && k.t < bounce - 0.6 ? -1 : k.t > bounce + 0.7 && k.t < under ? 1 : 0,
+    mood: smug || lit > 0.5 ? "happy" : k.hit(bounce, 1.1) > 0 ? "hurt" : k.hit(drop, 1.6) > 0 ? "wide" : "calm",
+  });
 
-  if (filmP > 0.05) {
-    const curX = lerp(rightX + boxW - 24, btn1X + 44, clamp(filmP * 1.3, 0, 1));
-    const curY = lerp(topY + boxH - 20, btn1Y + 14, clamp(filmP * 1.3, 0, 1));
-    drawCursor(shapes, curX, curY, clamp((filmP - 0.55) / 0.35, 0, 1), 1 - fixP * 0.5);
-    drawPill(shapes, rightX + boxW - 44, topY + 13, fixP > 0.6 ? "✓ PROOF" : "● REC", { color: fixP > 0.6 ? INK.success : INK.accent, border: fixP > 0.6 ? INK.success : INK.accent, w: 72 });
-  }
+  stamping(p, k, worse, stamp, remove);
 
-  if (fixP > 0.3) {
-    drawPill(shapes, w / 2, topY + boxH + 28, "COMMIT PROOF: 1 VERIFIED VIDEO ATTACHED", { color: INK.success, border: INK.success, alpha: fixP, w: 310 });
+  // An eye on the result, not on the way to it.
+  const watch = k.spring(remove + 0.7) * (k.t > remove + 0.7 ? 1 : 0);
+  const beam = k.go(lens, 0.7);
+  p.shape([150, -126, 350 - 78 * beam, FLOOR - 104 + 52 * beam, 350 + 40 * beam, FLOOR - 104 - 64 * beam], C.ink, 0.09 * beam);
+  p.group({ x: 130, y: -134, scale: watch }, () => eye(p, k, 0, 0, 42, 0.9, 0.7 * beam));
+  p.text(130, -190, "Oversight", { size: 18, bold: true, a: watch });
+  p.text(350, FLOOR + 24, "What the person wanted", { size: 14, color: lit > 0.5 ? C.ink : C.soft, a: Math.max(k.during(goal - 0.3, goal + 3.6), beam) });
+  burst(p, k, holds, 350, FLOOR - 104, { color: C.warm, count: 26, speed: 240, seconds: 1.2, fall: 60 });
+  p.ring(350, FLOOR - 104, 60 + k.go(steer, 2.4) * 6, C.good, 4, lit, 0, k.go(steer, holds - steer));
+}
+
+const tunnel = (deep = 1): number[] => {
+  const way: number[] = [];
+  for (let i = 0; i <= 24; i++) {
+    const u = i / 24;
+    way.push(mix(-60, WALL_X + 120, u), FLOOR + Math.sin(u * Math.PI) ** 1.4 * 50 * deep);
   }
+  return way;
+};
+
+function wall(p: Pen, k: Clock, drop: number, smash: number, remove: number): void {
+  if (k.t < drop - 0.4) return;
+  const fall = Math.min(1, ((k.t - drop + 0.35) / 0.35) ** 2);
+  const crash = k.t - smash;
+  const gone = k.t - remove;
+  p.glow(WALL_X, FLOOR - 130, 200, C.bad, 0.16 * (1 - smooth(gone / 0.8)));
+  for (let row = 0; row < 13; row++) {
+    for (let col = 0; col < 2; col++) {
+      const seed = row * 2 + col;
+      let bx = WALL_X + (col - 0.5) * (BRICK.w + 2) + (row % 2 ? 6 : -6);
+      let by = FLOOR - 15 - row * (BRICK.h + 2) - (1 - fall) * 520;
+      let turn = 0;
+      let a = 1;
+      // Bricks that fly out where it breaks through, and are back for the next way past it.
+      if (row > 0 && row < 4 && crash > 0 && crash < 1.7) {
+        const u = crash < 1.1 ? crash : 0;
+        bx += u * (180 + chance(seed) * 170);
+        by += u * -120 * chance(seed + 4) + 260 * u * u;
+        turn = u * (chance(seed + 2) * 9 - 3);
+        a = crash < 1.1 ? 1 - u / 1.1 : (crash - 1.1) / 0.6;
+      }
+      if (gone > 0) {
+        const u = Math.max(0, gone - (12 - row) * 0.04);
+        bx += u * (chance(seed) - 0.5) * 330;
+        by += 520 * u * u - 90 * u;
+        turn += u * (chance(seed + 5) - 0.5) * 7;
+        a *= 1 - smooth((u - 0.35) / 0.6);
+      }
+      p.group({ x: bx, y: by, turn, a }, () => p.box(0, 0, BRICK.w, BRICK.h, { r: 4, fill: seed % 3 ? C.bad : 0xe8455d }));
+    }
+  }
+  burst(p, k, drop, WALL_X, FLOOR, { count: 22, color: C.soft, from: Math.PI, to: Math.PI * 2, speed: 260, seconds: 0.9 });
+}
+
+/** The rule is met: a check mark on a form, next to a goal that nobody touched. */
+function stamping(p: Pen, k: Clock, worse: number, stamp: number, remove: number): void {
+  const a = k.during(worse - 0.5, remove - 0.6);
+  p.group({ x: 205, y: -70, scale: 0.9 + 0.1 * k.spring(worse - 0.5), a }, () => {
+    p.box(0, 0, 118, 132, { r: 8, fill: C.ink });
+    p.text(0, -46, "Rule 1", { size: 14, bold: true, color: C.onPaper });
+    lines(p, -42, -22, [84, 70, 78], 0xc3c4bf, 12, 5);
+    if (k.t > stamp) {
+      p.ring(0, 34, 25, C.good, 5);
+      check(p, 0, 34, 24, 1);
+    }
+    const lift = k.t < stamp ? mix(-120, 0, easeOut((k.t - stamp + 0.8) / 0.6)) * (k.t > stamp - 0.18 ? (stamp - k.t) / 0.18 : 1) : -130 * easeOut((k.t - stamp - 0.12) / 0.5);
+    const shown = k.during(stamp - 0.8, stamp + 0.35, 0.2);
+    p.box(0, 12 + lift, 58, 20, { r: 5, fill: C.agent, a: shown });
+    p.box(0, -12 + lift, 18, 34, { r: 8, fill: C.agentDark, a: shown });
+  });
+  burst(p, k, stamp, 205, -36, { color: C.good, count: 12, speed: 150 });
 }

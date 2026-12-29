@@ -22,6 +22,7 @@ const standby = (width: number, height: number, title: string): Drawing[] => [
 export function AnimatedStage({ title, layersJson, words, durationMs, atMs, width, height }: AnimatedStageProps) {
   const scene = parseMotionScene(layersJson);
   const draw = (w: number, h: number) => (scene ? buildMotionShapes(scene, w, h, words, durationMs, atMs) : standby(w, h, title));
-  const shapes = isRoomy(width, height) ? enlarge(draw(width / LARGER, height / LARGER)) : draw(width, height);
+  // An illustrated scene fits itself to the room.
+  const shapes = scene?.kind !== "sim" && isRoomy(width, height) ? enlarge(draw(width / LARGER, height / LARGER)) : draw(width, height);
   return <Canvas plain label={title} width={width} height={height} shapes={shapes} />;
 }
