@@ -1,7 +1,8 @@
 import { clamp, type Drawing, ease, lerp } from "doomed";
 import { type CastState, type Exhibit, type Frame, piecesOf, type Tone } from "./exhibit";
+import { drawAct, drawBugs, drawCard } from "./exhibit-chaos";
+import { drawText, INK, type Size, SIZES } from "./exhibit-ink";
 
-const INK = { text: 0xe8e8e3, string: 0x7ab8ff, number: 0xc9a2ff, comment: 0x6f737c, good: 0x4ade80, bad: 0xff6b5e, note: 0xffd166, idle: 0x3a3e47 } as const;
 const TONE: Record<Tone, number> = { good: INK.good, bad: INK.bad, note: INK.note };
 const CAST: Record<CastState, number> = { idle: INK.idle, working: INK.string, done: INK.good, failed: INK.bad };
 
@@ -14,26 +15,8 @@ const SLIDE_MS = 520;
 const RISE_MS = 460;
 const FLASH_MS = 1100;
 const DIM = 0.3;
-/** Width of a monospace character, and height of a line, for each font size. */
-const SIZES = [
-  { size: "xl", advance: 28 * 0.602, line: 46, glyph: 28 },
-  { size: "lg", advance: 20 * 0.602, line: 34, glyph: 20 },
-  { size: "md", advance: 16 * 0.602, line: 28, glyph: 16 },
-  { size: "sm", advance: 14 * 0.602, line: 24, glyph: 14 },
-  { size: "xs", advance: 12 * 0.602, line: 21, glyph: 12 },
-] as const;
 const TILE = 52;
 const CAST_HEIGHT = 128;
-
-/** A color for each character: strings, numbers and comments look different, and nothing else does. */
-export function inksOf(text: string): number[] {
-  const inks = new Array<number>(text.length).fill(INK.text);
-  for (const match of text.matchAll(/"[^"]*"|\/\/.*$|[£$]?\b\d[\d.,]*%?/g)) {
-    const ink = match[0].startsWith('"') ? INK.string : match[0].startsWith("//") ? INK.comment : INK.number;
-    inks.fill(ink, match.index, match.index + match[0].length);
-  }
-  return inks;
-}
 
 /** How much two texts share at their start and at their end, so that only what differs has to move. */
 export function sharedEnds(before: string, after: string): { head: number; tail: number } {
@@ -43,21 +26,6 @@ export function sharedEnds(before: string, after: string): { head: number; tail:
   let tail = 0;
   while (tail < most - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
   return { head, tail };
-}
-
-type Size = (typeof SIZES)[number];
-
-function drawText(shapes: Drawing[], text: string, from: number, to: number, x: number, y: number, alpha: number, { size, advance }: Size): void {
-  if (alpha < 0.02) return;
-  const inks = inksOf(text);
-  for (let start = from; start < to; ) {
-    let end = start + 1;
-    while (end < to && inks[end] === inks[start]) end++;
-    const run = text.slice(start, end);
-    const indent = run.length - run.trimStart().length;
-    if (run.trim()) shapes.push({ x: x + (start - from + indent) * advance, y, text: run.trim(), size, mono: true, color: inks[start]!, alpha });
-    start = end;
-  }
 }
 
 /** Draws a member of the cast: it waits, runs, succeeds or fails. */
@@ -154,7 +122,8 @@ export function drawExhibit(exhibit: Exhibit, frames: readonly Frame[], width: n
       }
     }
   }
-  exhibit.lines.forEach(({ id }, i) => {
+  const actOrder: Record<string, number> = { scramble: 0, flip: 0, delete: 0 };
+  exhibit.lines.forEach(({ id, card = false }, i) => {
     const row = rows[i]!;
     if (row <= 0) return;
     const old = before.lines[id] ?? null;
@@ -164,6 +133,12 @@ export function drawExhibit(exhibit: Exhibit, frames: readonly Frame[], width: n
     const top = y;
     y += row * size.line;
     if (joining && (id === after.join || before.kept[id])) return;
+    const acting = after.acts[id] ?? (text === null ? before.acts[id] : undefined);
+    if (acting) {
+      drawAct(acting.act, shapes, text ?? old ?? "", card, i, actOrder[acting.act]!++, left, top, alpha, size, atMs - acting.atMs);
+      return;
+    }
+    if (card) drawCard(shapes, text ?? old ?? "", left, top, alpha, size, INK.comment);
     if (after.kept[id] && text !== null) {
       const isNew = !before.kept[id];
       if (after.mark && id === marked) drawMark(shapes, text, after.mark, left, top, size, p);
@@ -189,6 +164,8 @@ export function drawExhibit(exhibit: Exhibit, frames: readonly Frame[], width: n
     drawText(shapes, text, head, newEnd, left + head * size.advance, top, alpha * clamp(p * 2 - 1, 0, 1), size);
     drawText(shapes, text, newEnd, text.length, left + lerp(oldEnd, newEnd, p) * size.advance, top, alpha, size);
   });
+  const swarm = after.bugs.count > 0 ? after.bugs : before.bugs;
+  if (swarm.count > 0) drawBugs(shapes, swarm.count, width, height, atMs - swarm.atMs, after.bugs.count > 0 ? 1 : 1 - p);
   return shapes;
 }
 

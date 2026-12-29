@@ -1,4 +1,5 @@
 import { Canvas, clamp, type Drawing, IconButton, Press, Stack, Text } from "doomed";
+import { alarmAt, framesOf, parseExhibit } from "../exhibit";
 import { parseScriptWords } from "../subtitles";
 import { Bar } from "./bar";
 import "./icons";
@@ -56,6 +57,8 @@ const TRACE = 380;
 /** How much of a wide window the words get. */
 const WORDS = 0.42;
 const NARROW = 900;
+/** The screen's color when a lesson goes completely wrong. The words stay readable on it. */
+const ALARM = { color: 0xc01414, alpha: 0.62 } as const;
 
 const timeline = (width: number, ratio: number): Drawing[] => {
   const x = width * clamp(ratio, 0, 1);
@@ -108,6 +111,9 @@ export function Theater(props: TheaterProps) {
 
   const { words, durationMs: scriptMs } = parseScriptWords(beat.text, beat.timingsJson);
   const durationMs = Math.max(beat.durationMs, scriptMs);
+  const exhibit = parseExhibit(beat.layersJson);
+  const frames = exhibit ? framesOf(exhibit, words) : [];
+  const alarm = frames.length > 0 ? alarmAt(frames, atMs) : 0;
   const isOver = atMs >= durationMs;
   const hasNext = beatIndex < beats.length - 1;
   const prompt = isOver ? (hasNext ? "Continue" : "Finish") : atMs === 0 && !isPlaying ? "Start" : undefined;
@@ -122,8 +128,8 @@ export function Theater(props: TheaterProps) {
     <Stage
       key="stage"
       title={beat.title}
-      exhibitJson={beat.layersJson}
-      words={words}
+      exhibit={exhibit}
+      frames={frames}
       atMs={atMs}
       width={isNarrow ? width : width - wordsWidth}
       height={stageHeight}
@@ -139,7 +145,15 @@ export function Theater(props: TheaterProps) {
   const trace = <Trace log={props.thoughtLog} isLive={false} />;
 
   const lesson = (
-    <Stack key="lesson" label="Lesson" gap="none" height="fill" width="fill" onHoverMove={(at) => void (at && props.onPointer())}>
+    <Stack
+      key="lesson"
+      label="Lesson"
+      gap="none"
+      height="fill"
+      width="fill"
+      onHoverMove={(at) => void (at && props.onPointer())}
+      backdrop={(size) => (alarm > 0 ? [{ box: true, x: 0, y: 0, width: size.width, height: size.height, color: ALARM.color, alpha: ALARM.alpha * alarm }] : [])}
+    >
       <Stack direction="row" align="center" minHeight={TOP} padding={{ x: SIDE }} width="fill">
         {hasControls && (
           <Bar back="Chapters" title={props.chapterTitle} isTraceShown={isTraceShown} onBack={props.onBack} onToggleTrace={props.onToggleTrace}>

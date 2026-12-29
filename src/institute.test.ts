@@ -4,7 +4,7 @@ import { readPartialCourse } from "../server/partial";
 import { chapterPrompt, coursePrompt } from "../server/teach";
 import { charactersToWordTimings } from "../server/voice";
 import { LESSONS } from "../lessons";
-import { framesOf, parseExhibit, problemsOf } from "./exhibit";
+import { alarmAt, framesOf, parseExhibit, problemsOf } from "./exhibit";
 import { drawExhibit, sharedEnds } from "./exhibit-draw";
 import { matchPhrase, parseScriptWords } from "./subtitles";
 import { parseTrace } from "./trace";
@@ -94,6 +94,20 @@ test("Kept pieces of a quote move together onto one line, and the rest goes", (t
 
   const wrong = parseExhibit(JSON.stringify({ lines, steps: [{ on: "remove", join: "one" }, { on: "rambling", keep: { one: ["turn on"] } }] }))!;
   t.equal(problemsOf(wrong, words).length, 2);
+});
+
+test("The screen gets red without a flicker, and is calm again at the end", (t) => {
+  for (const { text, exhibit } of LESSONS.flatMap(({ parts }) => parts)) {
+    const { words, durationMs } = parseScriptWords(text);
+    const frames = framesOf(exhibit, words);
+    const levels = Array.from({ length: Math.ceil(durationMs / 20) + 100 }, (_, i) => alarmAt(frames, i * 20));
+    const peak = Math.max(...levels);
+    const top = levels.indexOf(peak);
+    t.equal(levels.every((level) => level >= 0 && level <= 1), true);
+    t.equal(levels.slice(1, top + 1).every((level, i) => level >= levels[i]!), true);
+    t.equal(levels.slice(top + 1).every((level, i) => level <= levels[top + i]!), true);
+    t.equal(levels.at(-1), 0);
+  }
 });
 
 test("Every part of the lessons that come with the app draws from start to end", (t) => {

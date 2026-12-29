@@ -1,8 +1,11 @@
+import { clamp, ease, lerp } from "doomed";
 import { matchPhrase, type TimedWord } from "./subtitles";
 
 /** What a step points at with color. */
 export type Tone = "good" | "bad" | "note";
 export type CastState = "idle" | "working" | "done" | "failed";
+/** How a line goes wrong: its characters scramble, its result keeps changing, or it is deleted. */
+export type Act = "scramble" | "flip" | "delete";
 
 /** What the screen shows changes when the narrator says `on`. */
 export interface Step {
@@ -19,11 +22,18 @@ export interface Step {
   keep?: Record<string, string[]>;
   /** The pieces that were kept move together onto this line, in order. */
   join?: string;
+  /** These lines go wrong, until they get a new text. */
+  act?: Record<string, Act>;
+  /** This many bugs crawl over the exhibit until the next step that says how many. */
+  bugs?: number;
+  /** How red the screen is when this is said, from 0 to 1. It gets there slowly, and stays until a step says otherwise. */
+  alarm?: number;
 }
 
 /** The thing the lesson is about, as text on the screen, and how it changes. */
 export interface Exhibit {
-  lines: { id: string; text: string | null }[];
+  /** A line that is a `card` has a border, like a ticket. */
+  lines: { id: string; text: string | null; card?: boolean }[];
   /** A few parties that run, succeed or fail. */
   cast?: { id: string; name: string }[];
   steps: Step[];
@@ -40,9 +50,13 @@ export interface Frame {
   kept: Record<string, readonly string[]>;
   /** The line that pieces move onto in this frame. */
   join: string | undefined;
+  acts: Record<string, { act: Act; atMs: number }>;
+  bugs: { count: number; atMs: number };
+  alarm: number;
 }
 
 const TONES = ["good", "bad", "note"];
+const ACTS = ["scramble", "flip", "delete"];
 const STATES = ["idle", "working", "done", "failed"];
 const MOST_LINES = 14;
 const MOST_CHARACTERS = 58;
@@ -52,14 +66,17 @@ const isLine = (value: unknown): value is string | null => value === null || typ
 
 function isStep(value: unknown): value is Step {
   if (!isRecord(value) || typeof value.on !== "string") return false;
-  const { set, focus, mark, cast, keep, join } = value;
+  const { set, focus, mark, cast, keep, join, act, bugs, alarm } = value;
   return (
     (set === undefined || (isRecord(set) && Object.values(set).every(isLine))) &&
     (focus === undefined || (Array.isArray(focus) && focus.every((id) => typeof id === "string"))) &&
     (mark === undefined || (isRecord(mark) && typeof mark.text === "string" && TONES.includes(mark.tone as string))) &&
     (cast === undefined || (isRecord(cast) && Object.values(cast).every((state) => STATES.includes(state as string)))) &&
     (keep === undefined || (isRecord(keep) && Object.values(keep).every((pieces) => Array.isArray(pieces) && pieces.every((piece) => typeof piece === "string")))) &&
-    (join === undefined || typeof join === "string")
+    (join === undefined || typeof join === "string") &&
+    (act === undefined || (isRecord(act) && Object.values(act).every((name) => ACTS.includes(name as string)))) &&
+    (bugs === undefined || typeof bugs === "number") &&
+    (alarm === undefined || typeof alarm === "number")
   );
 }
 
@@ -83,10 +100,25 @@ function joined(lines: Frame["lines"], kept: Frame["kept"], onto: string): Frame
   return { ...lines, ...Object.fromEntries(from.map((id) => [id, null])), [onto]: text };
 }
 
-function frameAfter(last: Frame, { set = {}, cast, focus = [], mark, keep, join }: Step, atMs: number): Frame {
+function frameAfter(last: Frame, { set = {}, cast, focus = [], mark, keep, join, act = {}, bugs, alarm }: Step, atMs: number): Frame {
   const lines = { ...(join ? joined(last.lines, last.kept, join) : last.lines), ...set };
   const kept = join ? {} : { ...Object.fromEntries(Object.entries(last.kept).filter(([id]) => !(id in set))), ...keep };
-  return { atMs, lines, cast: { ...last.cast, ...cast }, focus, mark, kept, join };
+  const acts = {
+    ...Object.fromEntries(Object.entries(last.acts).filter(([id]) => !(id in set))),
+    ...Object.fromEntries(Object.entries(act).map(([id, name]) => [id, { act: name, atMs }])),
+  };
+  return {
+    atMs,
+    lines,
+    cast: { ...last.cast, ...cast },
+    focus,
+    mark,
+    kept,
+    join,
+    acts,
+    bugs: bugs === undefined ? last.bugs : { count: bugs, atMs },
+    alarm: clamp(alarm ?? last.alarm, 0, 1),
+  };
 }
 
 /** Where each piece is in a text, one after the other. A piece that isn't there is left out. */
@@ -110,6 +142,9 @@ export function framesOf(exhibit: Exhibit, words: readonly TimedWord[]): Frame[]
     mark: undefined,
     kept: {},
     join: undefined,
+    acts: {},
+    bugs: { count: 0, atMs: 0 },
+    alarm: 0,
   };
   const frames = [last];
   let from = 0;
@@ -123,6 +158,18 @@ export function framesOf(exhibit: Exhibit, words: readonly TimedWord[]): Frame[]
   return frames;
 }
 
+const CALM_MS = 800;
+
+/** How red the screen is, from 0 to 1. It rises until the word that asks for more, and falls after the word that asks for less. It never flickers. */
+export function alarmAt(frames: readonly Frame[], atMs: number): number {
+  const now = Math.max(0, frames.findLastIndex((frame) => atMs >= frame.atMs));
+  const frame = frames[now]!;
+  const next = frames[now + 1];
+  if (next && next.alarm > frame.alarm) return lerp(frame.alarm, next.alarm, clamp((atMs - frame.atMs) / Math.max(1, next.atMs - frame.atMs), 0, 1));
+  const last = frames[now - 1]?.alarm ?? 0;
+  return last > frame.alarm ? lerp(last, frame.alarm, ease(clamp((atMs - frame.atMs) / CALM_MS, 0, 1), "inOut")) : frame.alarm;
+}
+
 /** What is wrong with an exhibit for this narration, in words that its author can act on. */
 export function problemsOf(exhibit: Exhibit, words: readonly TimedWord[]): string[] {
   const problems: string[] = [];
@@ -130,17 +177,21 @@ export function problemsOf(exhibit: Exhibit, words: readonly TimedWord[]): strin
   const cast = new Set((exhibit.cast ?? []).map(({ id }) => id));
   let kept: Record<string, readonly string[]> = {};
   let shown: Record<string, string | null> = Object.fromEntries(exhibit.lines.map(({ id, text }) => [id, text]));
-  if (exhibit.lines.length > MOST_LINES) problems.push(`There are ${exhibit.lines.length} lines. ${MOST_LINES} is the most that fits.`);
   const tooLong = (text: string | null) => {
     if (text && text.length > MOST_CHARACTERS) problems.push(`"${text}" is longer than ${MOST_CHARACTERS} characters.`);
   };
+  const tooMany = (when: string) => {
+    const count = Object.values(shown).filter((text) => text !== null).length;
+    if (count > MOST_LINES) problems.push(`There are ${count} lines ${when}. ${MOST_LINES} is the most that fits.`);
+  };
   exhibit.lines.forEach(({ text }) => tooLong(text));
+  tooMany("at the start");
   let from = 0;
-  for (const { on, set = {}, focus = [], mark, cast: states = {}, keep = {}, join } of exhibit.steps) {
+  for (const { on, set = {}, focus = [], mark, cast: states = {}, keep = {}, join, act = {} } of exhibit.steps) {
     const index = matchPhrase(words, on, from);
     if (index < 0) problems.push(`"${on}" isn't said after the step before it.`);
     else from = index;
-    for (const id of [...Object.keys(set), ...focus, ...Object.keys(keep), ...(join ? [join] : [])]) if (!lines.has(id)) problems.push(`The step on "${on}" uses the line "${id}", which doesn't exist.`);
+    for (const id of [...Object.keys(set), ...focus, ...Object.keys(keep), ...Object.keys(act), ...(join ? [join] : [])]) if (!lines.has(id)) problems.push(`The step on "${on}" uses the line "${id}", which doesn't exist.`);
     for (const id of Object.keys(states)) if (!cast.has(id)) problems.push(`The step on "${on}" uses the cast member "${id}", which doesn't exist.`);
     Object.values(set).forEach(tooLong);
     if (join) {
@@ -150,6 +201,7 @@ export function problemsOf(exhibit: Exhibit, words: readonly TimedWord[]): strin
       kept = {};
     }
     Object.assign(shown, set);
+    tooMany(`on "${on}"`);
     for (const [id, pieces] of Object.entries(keep)) {
       if (piecesOf(shown[id] ?? "", pieces).length < pieces.length) problems.push(`The step on "${on}" keeps pieces that aren't in the line "${id}", in that order.`);
     }
