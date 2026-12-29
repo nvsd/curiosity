@@ -2,7 +2,7 @@ import type { GoogleGenAI } from "@google/genai";
 import type { RawWordTiming } from "./align";
 import { generateGoogleVoice, transcribeWordTimings } from "./gemini";
 
-const DEFAULT_ELEVENLABS_VOICE_ID = "hgnWqggl2GuD6Xmc3ymR"; // Nixie: flat, dry American
+const DEFAULT_ELEVENLABS_VOICE_ID = "xYa75LlayhWHCRl1yJSH"; // Melissa: warm, close American
 const DEFAULT_ELEVENLABS_MODEL_ID = "eleven_v4";
 
 export interface ElevenLabsAlignment {
