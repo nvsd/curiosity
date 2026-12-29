@@ -1,8 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
 import type { Exhibit } from "../src/exhibit";
 import { parseOffsetMs, type RawWordTiming } from "./align";
-import { type PartialBook, readPartialBook } from "./partial";
-import { CHAPTER_SCHEMA, chapterPrompt, NARRATOR } from "./teach";
+import { type PartialCourse, readPartialCourse } from "./partial";
+import { CHAPTER_SCHEMA, chapterPrompt, coursePrompt, NARRATOR } from "./teach";
 
 export interface ResearchedChapter {
   number: number;
@@ -10,9 +10,8 @@ export interface ResearchedChapter {
   summary: string;
 }
 
-export interface ResearchedBook {
+export interface ResearchedCourse {
   title: string;
-  author: string;
   summary: string;
   conceptGlossary: string;
   chapters: ResearchedChapter[];
@@ -44,31 +43,30 @@ export function createGeminiClient(): GoogleGenAI {
   });
 }
 
-const BOOK_SCHEMA = {
+const COURSE_SCHEMA = {
   type: "object",
   properties: {
-    title: { type: "string", description: "Exact published book title (or clean title if a topic)" },
-    author: { type: "string", description: "Author name (or empty string)" },
-    summary: { type: "string", description: "One plain sentence on what the book argues" },
+    title: { type: "string", description: "A short, plain title for what they want to learn: 2 to 8 words." },
+    summary: { type: "string", description: "One plain sentence on what people can do or see afterwards." },
     conceptGlossary: {
       type: "string",
-      description: "3 to 5 terms that the book itself uses, separated by ' · '.",
+      description: "3 to 5 terms that the source or the subject itself uses, separated by ' · '.",
     },
     chapters: {
       type: "array",
-      description: "The book's actual table of contents chapters (up to 14 chapters; 4-6 if a general topic).",
+      description: "The chapters, in the order that teaches best. As few as the subject needs: 1 for a single idea, at most 14.",
       items: {
         type: "object",
         properties: {
           number: { type: "number" },
           title: { type: "string" },
-          summary: { type: "string", description: "One plain sentence on what this chapter argues." },
+          summary: { type: "string", description: "One plain sentence on what this chapter shows." },
         },
         required: ["number", "title", "summary"],
       },
     },
   },
-  required: ["title", "author", "summary", "conceptGlossary", "chapters"],
+  required: ["title", "summary", "conceptGlossary", "chapters"],
 };
 
 async function streamNeonJson<T>(
@@ -134,28 +132,24 @@ async function streamNeonJson<T>(
   return JSON.parse(jsonText) as T;
 }
 
-export async function researchBookWithNeon(
+export async function researchCourseWithNeon(
   ai: GoogleGenAI,
   query: string,
   onThought: (thoughtLog: string) => void,
-  onPlan: (plan: PartialBook) => void,
-): Promise<ResearchedBook> {
-  const prompt = `Research this book or topic using Google Search: "${query}".
-
-If it is a real published book, look up its ACTUAL table of contents, real chapter titles, real author, and the core empirical findings or arguments of each chapter. Do not invent fake chapters.`;
-
-  return streamNeonJson<ResearchedBook>(ai, prompt, BOOK_SCHEMA, onThought, (json) => onPlan(readPartialBook(json)));
+  onPlan: (plan: PartialCourse) => void,
+): Promise<ResearchedCourse> {
+  return streamNeonJson<ResearchedCourse>(ai, coursePrompt(query), COURSE_SCHEMA, onThought, (json) => onPlan(readPartialCourse(json)));
 }
 
 export async function researchChapterWithNeon(
   ai: GoogleGenAI,
-  book: { title: string; author: string; conceptGlossary: string },
+  course: { asked: string; title: string; conceptGlossary: string },
   chapter: { number: number; title: string; summary: string },
   onThought: (thoughtLog: string) => void,
   /** What was wrong with the last try. */
   problems: readonly string[] = [],
 ): Promise<PlannedChapter> {
-  const prompt = chapterPrompt(book, chapter, problems);
+  const prompt = chapterPrompt(course, chapter, problems);
   return streamNeonJson<PlannedChapter>(ai, prompt, CHAPTER_SCHEMA, onThought);
 }
 

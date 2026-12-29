@@ -1,8 +1,9 @@
 import { type AppTest, test } from "doomed/test";
 import { alignScriptTimings, parseOffsetMs } from "../server/align";
-import { readPartialBook } from "../server/partial";
+import { readPartialCourse } from "../server/partial";
+import { chapterPrompt, coursePrompt } from "../server/teach";
 import { charactersToWordTimings } from "../server/voice";
-import { doingThingsTwice } from "../lessons/doing-things-twice";
+import { LESSONS } from "../lessons";
 import { framesOf, parseExhibit, problemsOf } from "./exhibit";
 import { drawExhibit, sharedEnds } from "./exhibit-draw";
 import { matchPhrase, parseScriptWords } from "./subtitles";
@@ -60,8 +61,8 @@ test("An exhibit says what is wrong with it", (t) => {
   t.equal(parseExhibit("nonsense"), null);
 });
 
-test("Every part of the lesson that comes with the app draws from start to end", (t) => {
-  for (const { text, exhibit } of doingThingsTwice.parts) {
+test("Every part of the lessons that come with the app draws from start to end", (t) => {
+  for (const { text, exhibit } of LESSONS.flatMap(({ parts }) => parts)) {
     const { words, durationMs } = parseScriptWords(text);
     t.equal(problemsOf(exhibit, words), []);
     const frames = framesOf(exhibit, words);
@@ -75,27 +76,27 @@ test("Every part of the lesson that comes with the app draws from start to end",
 });
 
 test("A plan that is still being written gives only its complete chapters", (t) => {
-  const plan = readPartialBook(
-    '{"title":"How Brands Grow","author":"Byron Sharp","summary":"Grow by \\"reach\\".","chapters":[{"number":1,"title":"Evidence {1}","summary":"a"},{"number":2,"title":"Not fin',
+  const plan = readPartialCourse(
+    '{"title":"How Brands Grow","summary":"Grow by \\"reach\\".","chapters":[{"number":1,"title":"Evidence {1}","summary":"a"},{"number":2,"title":"Not fin',
   );
   t.equal(plan.title, "How Brands Grow");
   t.equal(plan.summary, 'Grow by "reach".');
   t.equal(plan.chapters.map(({ title }) => title), ["Evidence {1}"]);
-  t.equal(readPartialBook('{"tit').chapters, []);
+  t.equal(readPartialCourse('{"tit').chapters, []);
 });
 
 test("The research log splits into thoughts and searches", (t) => {
-  t.equal(parseTrace("**Finding the book**\n\nLooking for the contents.\nSearching: how brands grow · byron sharp\n**Checking**Two editions."), [
-    { kind: "thought", title: "Finding the book", detail: "Looking for the contents." },
+  t.equal(parseTrace("**Finding the source**\n\nLooking for the contents.\nSearching: how brands grow · byron sharp\n**Checking**Two editions."), [
+    { kind: "thought", title: "Finding the source", detail: "Looking for the contents." },
     { kind: "search", title: "how brands grow", detail: "" },
     { kind: "search", title: "byron sharp", detail: "" },
     { kind: "thought", title: "Checking", detail: "Two editions." },
   ]);
 });
 
-/** Starts a book, and gives it what the server found out so far. */
+/** Starts a course, and gives it what the server found out so far. */
 function research(t: AppTest, change: Record<string, unknown>) {
-  t.type("A book or a topic", "How Brands Grow");
+  t.type("Type or paste anything", "How Brands Grow");
   t.press("Start");
   t.server = { ...t.server, books: t.server.books!.map((book) => ({ ...book, ...change })) };
   t.pull();
@@ -114,30 +115,40 @@ const chapter = (bookId: string, number: number, status: string) => ({
   error: "",
 });
 
+test("People can paste a whole page, and all of it is what they want to learn", (t) => {
+  const page = `${"How we ship things here. ".repeat(20)}The end.`;
+  t.type("Type or paste anything", page);
+  t.press("Start");
+  const [asked] = t.server.books!;
+  t.equal(asked!.query, page);
+  t.equal(String(asked!.title).length <= 81, true);
+  for (const prompt of [coursePrompt(page), chapterPrompt({ asked: page, title: "Shipping", conceptGlossary: "" }, { number: 1, title: "First", summary: "" }, [])]) t.equal(prompt.includes(page), true);
+});
+
 test("Research shows next to the plan while it runs, and goes away when the plan is ready", (t) => {
-  const id = research(t, { thoughtLog: "**Finding the book**\nSearching: byron sharp chapters" });
-  t.sees("Finding the book", "Research");
+  const id = research(t, { thoughtLog: "**Finding the source**\nSearching: byron sharp chapters" });
+  t.sees("Finding the source", "Research");
   t.sees("byron sharp chapters", "Research");
 
   t.server = { ...t.server, chapters: [chapter(id, 1, "outlined")] };
   t.pull();
   t.sees("Chapter title 1", "Study plan");
-  t.sees("Finding the book", "Research");
+  t.sees("Finding the source", "Research");
 
   t.shortcut("t");
-  t.seesNo("Finding the book");
+  t.seesNo("Finding the source");
   t.shortcut("t");
-  t.sees("Finding the book");
+  t.sees("Finding the source");
   t.shortcut("t");
   t.shortcut("escape");
   t.press("How Brands Grow, Researching…");
-  t.sees("Finding the book");
+  t.sees("Finding the source");
 
   t.server = { ...t.server, books: t.server.books!.map((book) => ({ ...book, status: "ready" })) };
   t.pull();
-  t.seesNo("Finding the book");
+  t.seesNo("Finding the source");
   t.press("Show research");
-  t.sees("Finding the book");
+  t.sees("Finding the source");
 });
 
 test("A lesson that plays is only the words and the exhibit", (t) => {

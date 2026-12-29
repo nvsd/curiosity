@@ -2,7 +2,7 @@ import { Press, Scroll, Stack, Text } from "doomed";
 import { Bar } from "./bar";
 import { Trace } from "./trace";
 
-export interface BookChapterItem {
+export interface CourseChapterItem {
   id: string;
   number: number;
   title: string;
@@ -14,9 +14,8 @@ export interface BookChapterItem {
   beatCount: number;
 }
 
-export interface BookViewProps {
+export interface CourseViewProps {
   title: string;
-  author: string;
   summary: string;
   concepts: string;
   thoughtLog: string;
@@ -25,7 +24,7 @@ export interface BookViewProps {
   error: string;
   isTraceShown: boolean;
   isNarrow: boolean;
-  chapters: readonly BookChapterItem[];
+  chapters: readonly CourseChapterItem[];
   onBack: () => void;
   onToggleTrace: () => void;
   onOpenChapter: (chapterId: string) => void;
@@ -34,7 +33,7 @@ export interface BookViewProps {
 /** As wide as a number, so that 9 and 10 end at the same place. */
 const FIGURE_SPACE = "\u2007";
 
-function statusOf({ status, doneCount, beatCount }: BookChapterItem): string {
+function statusOf({ status, doneCount, beatCount }: CourseChapterItem): string {
   if (status === "outlined") return "Not started";
   if (status === "researching") return "Researching…";
   if (status === "error") return "Failed";
@@ -42,7 +41,7 @@ function statusOf({ status, doneCount, beatCount }: BookChapterItem): string {
   return `${doneCount} of ${beatCount} done`;
 }
 
-function Chapter({ chapter, digits, onOpen }: { key?: string; chapter: BookChapterItem; digits: number; onOpen: () => void }) {
+function Chapter({ chapter, digits, onOpen }: { key?: string; chapter: CourseChapterItem; digits: number; onOpen: () => void }) {
   return (
     <Press label={`Chapter ${chapter.number}: ${chapter.title}, ${statusOf(chapter)}`} variant="ghost" width="fill" padding={{ x: "none", y: "md" }} onPress={onOpen}>
       <Stack direction="row" gap="md" align="start" width="fill">
@@ -66,9 +65,8 @@ function Chapter({ chapter, digits, onOpen }: { key?: string; chapter: BookChapt
 }
 
 /** The study plan. While the model works on it, its research is next to the plan that it fills in. */
-export function BookView({
+export function CourseView({
   title,
-  author,
   summary,
   concepts,
   thoughtLog,
@@ -81,9 +79,8 @@ export function BookView({
   onBack,
   onToggleTrace,
   onOpenChapter,
-}: BookViewProps) {
+}: CourseViewProps) {
   const isLive = status === "researching";
-  const byline = [author, chapters.length > 0 && `${chapters.length} chapter${chapters.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   const plan = (
     <Scroll key="plan" label="Study plan" height="fill" width="fill">
       <Stack gap="lg" padding={{ top: "lg", bottom: 64 }} width="fill">
@@ -91,9 +88,9 @@ export function BookView({
           <Text size="xl" role="heading">
             {title}
           </Text>
-          {byline && (
+          {chapters.length > 0 && (
             <Text size="sm" color="muted">
-              {byline}
+              {chapters.length === 1 ? "1 chapter" : `${chapters.length} chapters`}
             </Text>
           )}
           {summary && <Text>{summary}</Text>}

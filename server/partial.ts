@@ -1,6 +1,6 @@
-import type { ResearchedBook, ResearchedChapter } from "./gemini";
+import type { ResearchedCourse, ResearchedChapter } from "./gemini";
 
-export type PartialBook = Pick<ResearchedBook, "title" | "author" | "summary" | "conceptGlossary" | "chapters">;
+export type PartialCourse = Pick<ResearchedCourse, "title" | "summary" | "conceptGlossary" | "chapters">;
 
 function stringField(json: string, name: string): string {
   const match = json.match(new RegExp(`"${name}"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")`));
@@ -39,14 +39,13 @@ function completeObjects(json: string): unknown[] {
   return found;
 }
 
-/** Reads what is already certain in a book plan that the model is still writing, so people can follow it. */
-export function readPartialBook(json: string): PartialBook {
+/** Reads what is already certain in a plan that the model is still writing, so people can follow it. */
+export function readPartialCourse(json: string): PartialCourse {
   const list = json.match(/"chapters"\s*:\s*\[/);
   const head = list ? json.slice(0, list.index) : json;
   const chapters = list ? completeObjects(json.slice(list.index! + list[0].length)) : [];
   return {
     title: stringField(head, "title"),
-    author: stringField(head, "author"),
     summary: stringField(head, "summary"),
     conceptGlossary: stringField(head, "conceptGlossary"),
     chapters: chapters.filter((ch): ch is ResearchedChapter => typeof (ch as ResearchedChapter)?.title === "string"),

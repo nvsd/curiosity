@@ -3,12 +3,12 @@ import { join } from "node:path";
 import type { SyncServer } from "doomed/server";
 import { parseExhibit, problemsOf } from "../src/exhibit";
 import { parseScriptWords } from "../src/subtitles";
-import type { instituteSync } from "../src/sync";
+import { type instituteSync, titleOf } from "../src/sync";
 import { alignScriptTimings } from "./align";
 import {
   createGeminiClient,
   type PlannedChapter,
-  researchBookWithNeon,
+  researchCourseWithNeon,
   type ResearchedChapter,
   researchChapterWithNeon,
 } from "./gemini";
@@ -37,25 +37,24 @@ function commit(
   );
 }
 
-/** Stage 1: Researches the real book chapters and canonical concept glossary via Gemini Neon. */
-export async function runBookResearchPipeline(
+/** Stage 1: Plans the chapters for what someone typed or pasted. */
+export async function runCourseResearchPipeline(
   syncServer: SyncServer<typeof instituteSync>,
   bookId: string,
   query: string,
   baseUrl: string,
 ): Promise<void> {
   mkdirSync(MEDIA_DIR, { recursive: true });
-  let title = query;
-  let author = "";
+  let title = titleOf(query);
   let summary = "";
   let conceptGlossary = "";
   let thoughtLog = "";
 
-  const commitBook = (status: "researching" | "ready" | "error", progress = "", error = "") =>
+  const commitCourse = (status: "researching" | "ready" | "error", progress = "", error = "") =>
     commit(syncServer, "updateBook", {
       id: bookId,
       title,
-      author,
+      author: "",
       summary,
       characterBible: conceptGlossary,
       worldStyle: "",
@@ -88,35 +87,33 @@ export async function runBookResearchPipeline(
 
   try {
     const ai = createGeminiClient();
-    const researched = await researchBookWithNeon(
+    const researched = await researchCourseWithNeon(
       ai,
       query,
       (thoughts) => {
         thoughtLog = thoughts;
-        commitBook("researching", "Researching…");
+        commitCourse("researching", "Researching…");
       },
       (plan) => {
         title = plan.title || title;
-        author = plan.author || author;
         summary = plan.summary || summary;
         conceptGlossary = plan.conceptGlossary || conceptGlossary;
         outlineChapters(plan.chapters);
-        commitBook("researching", "Writing the study plan…");
+        commitCourse("researching", "Writing the study plan…");
       },
     );
 
-    title = researched.title || query;
-    author = researched.author || "";
+    title = researched.title || title;
     summary = researched.summary || "";
     conceptGlossary = researched.conceptGlossary || "";
     outlineChapters(researched.chapters);
-    commitBook("ready");
+    commitCourse("ready");
 
     const first = syncServer.backend.getRecord("chapters", chapterId(0)) as { status?: string } | undefined;
     if (first?.status === "outlined") void runChapterPipeline(syncServer, bookId, chapterId(0), baseUrl);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    commitBook("error", "", message);
+    commitCourse("error", "", message);
   }
 }
 
@@ -162,8 +159,8 @@ export async function runChapterPipeline(
       researchChapterWithNeon(
         ai,
         {
-          title: String(book.title || book.query),
-          author: String(book.author || ""),
+          asked: String(book.query || book.title),
+          title: String(book.title),
           conceptGlossary: String(book.characterBible || ""),
         },
         { number: Number(chapter.number) || 1, title: String(chapter.title), summary },

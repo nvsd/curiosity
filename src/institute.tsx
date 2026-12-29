@@ -1,6 +1,6 @@
 import { choice, clamp, feature, flag, number, optional, record, Sound, Stack, text } from "doomed";
-import { BookView, type BookChapterItem } from "./components/book";
-import { Home, type HomeBook } from "./components/home";
+import { CourseView, type CourseChapterItem } from "./components/course";
+import { Home, type HomeCourse } from "./components/home";
 import { Theater, type TheaterBeat } from "./components/theater";
 import { parseScriptWords } from "./subtitles";
 import { instituteSync } from "./sync";
@@ -39,19 +39,18 @@ export const Institute = feature("institute", {
     room: record({ width: number(1200), height: number(820) }),
   },
   derived: {
-    books: (_s, db): HomeBook[] =>
+    books: (_s, db): HomeCourse[] =>
       [...db.books.all()]
         .sort((a, b) => b.createdAt - a.createdAt)
         .map((b) => ({
           id: b.id,
           title: b.title,
-          author: b.author,
           chapterCount: db.chapters.by("byBook", b.id).length,
           status: b.status,
           progress: b.progress,
           error: b.error,
         })),
-    activeChapters: (s, db): BookChapterItem[] => {
+    activeChapters: (s, db): CourseChapterItem[] => {
       if (!s.activeBookId) return [];
       return [...db.chapters.by("byBook", s.activeBookId)]
         .sort((a, b) => a.number - b.number)
@@ -262,9 +261,8 @@ export const Institute = feature("institute", {
             onSpeed={() => a.cycleSpeed()}
           />
         ) : book ? (
-          <BookView
+          <CourseView
             title={book.title}
-            author={book.author}
             summary={book.summary}
             concepts={book.characterBible}
             thoughtLog={book.thoughtLog}
@@ -281,10 +279,10 @@ export const Institute = feature("institute", {
         ) : (
           <Home
             query={s.query}
-            books={d.books}
+            courses={d.books}
             onQuery={(value) => a.setQuery({ value })}
             onGenerate={() => a.generateBook()}
-            onOpen={(bookId) => a.openBook({ bookId })}
+            onOpen={(courseId) => a.openBook({ bookId: courseId })}
           />
         )}
         {beat && beat.audioUrl && (

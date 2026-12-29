@@ -1,37 +1,67 @@
 import { parseScriptWords } from "../src/subtitles";
 import { doingThingsTwice } from "./doing-things-twice";
-import voiced from "./doing-things-twice.voice.json";
-import type { Voiced } from "./lesson";
+import doingThingsTwiceVoice from "./doing-things-twice.voice.json";
+import type { Lesson, Voiced } from "./lesson";
+import { startWithTheOutcome } from "./start-with-the-outcome";
+import startWithTheOutcomeVoice from "./start-with-the-outcome.voice.json";
+
+/** The lessons that come with the app, from first to last. */
+export const LESSONS: readonly Lesson[] = [startWithTheOutcome, doingThingsTwice];
+const VOICES: Record<string, Voiced> = { ...startWithTheOutcomeVoice, ...doingThingsTwiceVoice };
 
 export const partId = (lessonId: string, index: number) => `${lessonId}-ch1-b${index + 1}`;
 
 /** What a new library starts with. */
 export function starterLibrary(mediaUrl: string) {
-  const { id, title, summary, chapter, parts } = doingThingsTwice;
-  const voices = voiced as Record<string, Voiced>;
   return {
-    books: [
-      { id, query: title, title, author: "", summary, characterBible: "", worldStyle: "", castImageUrl: "", thoughtLog: "", voice: "", status: "ready" as const, progress: "", error: "", createdAt: 0 },
-    ],
-    chapters: [{ id: `${id}-ch1`, bookId: id, number: 1, title: chapter, summary, thoughtLog: "", status: "ready" as const, progress: "", error: "" }],
-    beats: parts.map((part, order) => {
-      const voice = voices[partId(id, order)];
-      return {
-        id: partId(id, order),
-        chapterId: `${id}-ch1`,
-        bookId: id,
-        order,
-        title: part.title,
-        text: part.text,
-        imagePrompt: "",
-        imageUrl: "",
-        layersJson: JSON.stringify(part.exhibit),
-        audioUrl: voice ? `${mediaUrl}/${partId(id, order)}.mp3` : "",
-        timingsJson: JSON.stringify(voice?.timings ?? []),
-        durationMs: voice?.durationMs ?? parseScriptWords(part.text).durationMs,
-        status: "ready" as const,
-        done: false,
-      };
-    }),
+    books: LESSONS.map(({ id, title, summary }, i) => ({
+      id,
+      query: title,
+      title,
+      author: "",
+      summary,
+      characterBible: "",
+      worldStyle: "",
+      castImageUrl: "",
+      thoughtLog: "",
+      voice: "",
+      status: "ready" as const,
+      progress: "",
+      error: "",
+      // The library shows the newest first.
+      createdAt: LESSONS.length - i,
+    })),
+    chapters: LESSONS.map(({ id, chapter }) => ({
+      id: `${id}-ch1`,
+      bookId: id,
+      number: 1,
+      title: chapter,
+      summary: "",
+      thoughtLog: "",
+      status: "ready" as const,
+      progress: "",
+      error: "",
+    })),
+    beats: LESSONS.flatMap(({ id, parts }) =>
+      parts.map((part, order) => {
+        const voice = VOICES[partId(id, order)];
+        return {
+          id: partId(id, order),
+          chapterId: `${id}-ch1`,
+          bookId: id,
+          order,
+          title: part.title,
+          text: part.text,
+          imagePrompt: "",
+          imageUrl: "",
+          layersJson: JSON.stringify(part.exhibit),
+          audioUrl: voice ? `${mediaUrl}/${partId(id, order)}.mp3` : "",
+          timingsJson: JSON.stringify(voice?.timings ?? []),
+          durationMs: voice?.durationMs ?? parseScriptWords(part.text).durationMs,
+          status: "ready" as const,
+          done: false,
+        };
+      }),
+    ),
   };
 }

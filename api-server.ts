@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createSyncServer, sqliteSyncBackend, SYNC_CORS_HEADERS } from "doomed/server";
 import { starterLibrary } from "./lessons";
-import { runBookResearchPipeline, runChapterPipeline } from "./server/pipeline";
+import { runCourseResearchPipeline, runChapterPipeline } from "./server/pipeline";
 import { hasElevenLabsKey } from "./server/voice";
 import { instituteSync } from "./src/sync";
 
@@ -38,17 +38,23 @@ mkdirSync(MEDIA_DIR, { recursive: true });
 const activeBooks = new Set<string>();
 const activeChapters = new Set<string>();
 
+const backend = sqliteSyncBackend(process.env.CURIOSITY_DB || join(DIST_DIR, "curiosity.db"));
+// A library that is older than a lesson gets that lesson too. What people already have stays as it is.
+backend.transaction(() => {
+  for (const [name, rows] of Object.entries(starterLibrary(`${BASE_URL}/media`))) {
+    for (const row of rows) if (!backend.getRecord(name, row.id)) backend.putRecord(name, row, backend.nextVersion());
+  }
+});
+
 const syncServer = createSyncServer(instituteSync, {
-  backend: sqliteSyncBackend(join(DIST_DIR, "curiosity.db"), {
-    seed: starterLibrary(`${BASE_URL}/media`),
-  }),
+  backend,
   mutators: {
     requestBook: (tx, input, ctx) => {
       instituteSync.mutators.requestBook.run(tx, input, ctx);
       if (!activeBooks.has(input.id)) {
         activeBooks.add(input.id);
         queueMicrotask(() => {
-          void runBookResearchPipeline(syncServer, input.id, input.query, BASE_URL).finally(() =>
+          void runCourseResearchPipeline(syncServer, input.id, input.query, BASE_URL).finally(() =>
             activeBooks.delete(input.id),
           );
         });
