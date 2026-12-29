@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createSyncServer, sqliteSyncBackend, SYNC_CORS_HEADERS } from "doomed/server";
+import { starterLibrary } from "./lessons";
 import { runBookResearchPipeline, runChapterPipeline } from "./server/pipeline";
 import { hasElevenLabsKey } from "./server/voice";
 import { instituteSync } from "./src/sync";
@@ -30,14 +31,16 @@ const PORT = Number(process.env.PORT || 4200);
 const BASE_URL = `http://localhost:${PORT}`;
 const DIST_DIR = join(import.meta.dir, "dist");
 const MEDIA_DIR = join(DIST_DIR, "media");
+/** Voices of the lessons that come with the app. */
+const LESSON_MEDIA_DIR = join(import.meta.dir, "lessons", "media");
 mkdirSync(MEDIA_DIR, { recursive: true });
 
 const activeBooks = new Set<string>();
 const activeChapters = new Set<string>();
 
 const syncServer = createSyncServer(instituteSync, {
-  backend: sqliteSyncBackend(join(DIST_DIR, "institute-v2.db"), {
-    seed: { books: [], chapters: [], beats: [] },
+  backend: sqliteSyncBackend(join(DIST_DIR, "curiosity.db"), {
+    seed: starterLibrary(`${BASE_URL}/media`),
   }),
   mutators: {
     requestBook: (tx, input, ctx) => {
@@ -80,8 +83,8 @@ const server = Bun.serve({
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: SYNC_CORS_HEADERS });
     if (url.pathname.startsWith("/media/")) {
       const fileName = basename(url.pathname);
-      const filePath = join(MEDIA_DIR, fileName);
-      if (existsSync(filePath)) {
+      const filePath = [MEDIA_DIR, LESSON_MEDIA_DIR].map((dir) => join(dir, fileName)).find((path) => existsSync(path));
+      if (filePath) {
         const ext = fileName.slice(fileName.lastIndexOf(".")).toLowerCase();
         return new Response(Bun.file(filePath), {
           headers: { "Content-Type": MIME[ext] ?? "application/octet-stream", ...SYNC_CORS_HEADERS },

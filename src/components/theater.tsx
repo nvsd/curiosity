@@ -1,10 +1,10 @@
 import { Canvas, clamp, type Drawing, IconButton, Press, Stack, Text } from "doomed";
-import { activeSubtitleLine, buildSubtitleLines, parseScriptWords } from "../subtitles";
+import { parseScriptWords } from "../subtitles";
 import { Bar } from "./bar";
 import "./icons";
-import { AnimatedStage } from "./stage";
-import { Subtitles } from "./subtitles";
+import { Stage } from "./stage";
 import { Trace } from "./trace";
+import { Transcript } from "./transcript";
 
 export interface TheaterBeat {
   id: string;
@@ -51,9 +51,10 @@ export interface TheaterProps {
 /** These keep their height when they're empty, so the picture never moves when the controls go away. */
 const TOP = 56;
 const BOTTOM = 80;
-const SUBTITLES = 104;
 const SIDE = 24;
 const TRACE = 380;
+/** How much of a wide window the words get. */
+const WORDS = 0.42;
 const NARROW = 900;
 
 const timeline = (width: number, ratio: number): Drawing[] => {
@@ -99,7 +100,7 @@ function Preparing({ chapterTitle, chapterStatus, chapterProgress, chapterError,
   );
 }
 
-/** The lesson: subtitles over the animation. Everything else is only there when people look for it. */
+/** The lesson: what the narrator says, beside the thing it is about. Everything else is only there when people look for it. */
 export function Theater(props: TheaterProps) {
   const { beats, beatIndex, atMs, isPlaying, speed, roomWidth, roomHeight, isTraceShown, hasControls } = props;
   const beat = beats[beatIndex];
@@ -114,7 +115,25 @@ export function Theater(props: TheaterProps) {
   const isNarrow = roomWidth < NARROW;
   const isBeside = isTraceShown && !isNarrow;
   const width = Math.max(280, roomWidth - (isBeside ? TRACE : 0));
-  const stageHeight = Math.max(160, roomHeight - TOP - SUBTITLES - BOTTOM);
+  const roomForLesson = Math.max(320, roomHeight - TOP - BOTTOM);
+  const wordsWidth = isNarrow ? width : Math.round(width * WORDS);
+  const stageHeight = isNarrow ? Math.round(roomForLesson * 0.45) : roomForLesson;
+  const stage = (
+    <Stage
+      key="stage"
+      title={beat.title}
+      exhibitJson={beat.layersJson}
+      words={words}
+      atMs={atMs}
+      width={isNarrow ? width : width - wordsWidth}
+      height={stageHeight}
+    />
+  );
+  const spoken = (
+    <Stack key="words" padding={{ x: SIDE * 2 }} width="fill" maxWidth={wordsWidth}>
+      <Transcript words={words} atMs={atMs} isLarge={!isNarrow} prompt={prompt} onPrompt={props.onToggle} />
+    </Stack>
+  );
   const trackWidth = width - 2 * SIDE;
   const seek = ({ x }: { x: number }) => props.onSeekRatio(clamp(x / trackWidth, 0, 1));
   const trace = <Trace log={props.thoughtLog} isLive={false} />;
@@ -137,11 +156,10 @@ export function Theater(props: TheaterProps) {
           {trace}
         </Stack>
       ) : (
-        <AnimatedStage title={beat.title} layersJson={beat.layersJson} words={words} durationMs={durationMs} atMs={atMs} width={width} height={stageHeight} />
+        <Stack direction={isNarrow ? "column" : "row"} gap="none" align="center" height="fill" width="fill">
+          {isNarrow ? [stage, spoken] : [spoken, stage]}
+        </Stack>
       )}
-      <Stack direction="row" align="start" minHeight={SUBTITLES} padding={{ x: SIDE }} width="fill">
-        <Subtitles line={activeSubtitleLine(buildSubtitleLines(words), atMs)} atMs={atMs} isLarge={width >= 1000} prompt={prompt} onPrompt={props.onToggle} />
-      </Stack>
       <Stack direction="row" align="start" minHeight={BOTTOM} padding={{ x: SIDE }} width="fill">
         {hasControls && (
           <Stack gap="xs" width="fill">

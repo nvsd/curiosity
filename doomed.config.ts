@@ -13,7 +13,7 @@ export default defineConfig({
     text: { xs: 12, sm: 14, md: 16, lg: 20, xl: 28 },
     radius: { sm: 6, md: 8, lg: 12 },
     color: {
-      background: { light: 0xe2e2dc, dark: 0x0e0f11 },
+      background: { light: 0xe2e2dc, dark: 0x050506 },
       surfaceLow: { light: 0xd6d6cf, dark: 0x070809 },
       surface: { light: 0xf4f4f0, dark: 0x1b1e23 },
       surfaceHigh: { light: 0xffffff, dark: 0x252930 },

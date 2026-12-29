@@ -2,17 +2,11 @@ import { type AppTest, test } from "doomed/test";
 import { alignScriptTimings, parseOffsetMs } from "../server/align";
 import { readPartialBook } from "../server/partial";
 import { charactersToWordTimings } from "../server/voice";
-import { buildMotionShapes, parseMotionScene, resolveCueMs } from "./motion";
-import { activeSubtitleLine, buildSubtitleLines, parseScriptWords } from "./subtitles";
+import { doingThingsTwice } from "../lessons/doing-things-twice";
+import { framesOf, parseExhibit, problemsOf } from "./exhibit";
+import { drawExhibit, sharedEnds } from "./exhibit-draw";
+import { matchPhrase, parseScriptWords } from "./subtitles";
 import { parseTrace } from "./trace";
-
-test("Subtitles parse script words and build clean cinema lines", (t) => {
-  const parsed = parseScriptWords("Growth isn't a loyalty game. It's a *reach* game.");
-  const lines = buildSubtitleLines(parsed.words);
-  t.equal(lines.length, 2);
-  const first = activeSubtitleLine(lines, parsed.words[0]!.start);
-  t.equal(first?.words.length, 5);
-});
 
 test("Word alignment maps Gemini Transcribe offsets cleanly", (t) => {
   t.equal(parseOffsetMs("1.2s"), 1200);
@@ -43,57 +37,41 @@ test("ElevenLabs character alignment maps cleanly to word timings", (t) => {
   t.equal(durationMs, 600);
 });
 
-test("Kinetic simulation scenes parse and render shapes across time", (t) => {
-  const parsed = parseScriptWords("Watch the agent hit the *wall* and *route* around to *oversight*.");
-  const scene = parseMotionScene(JSON.stringify({ kind: "sim", id: "guardrail-bypass", kicker: "GATES VS OVERSIGHT", cues: { wall: "wall", route: "route", oversight: "oversight" } }));
-  t.equal(scene !== null, true);
-  const early = buildMotionShapes(scene!, 760, 428, parsed.words, parsed.durationMs, 500);
-  const late = buildMotionShapes(scene!, 760, 428, parsed.words, parsed.durationMs, parsed.durationMs);
-  t.equal(early.length > 5 && late.length > 5, true);
+test("The narration keeps its paragraphs, and a phrase is found after the one before it", (t) => {
+  const { words } = parseScriptWords("Press it. Press *it* again.\n\nTwo kettles.");
+  t.equal(words.map(({ paragraph }) => paragraph), [0, 0, 0, 0, 0, 1, 1]);
+  t.equal(matchPhrase(words, "press it"), 0);
+  t.equal(matchPhrase(words, "press it again"), 2);
+  t.equal(matchPhrase(words, "press", 3), -1);
 });
 
-const FIRST_LABELS = ["REACH", "LOYALTY MYTH", "LIGHT BUYERS", "MARKET LEADER", "PHYSICAL", "BASELINE"];
+test("Only the piece of a line that differs changes", (t) => {
+  t.equal(sharedEnds("charged    £40", "charged    £80"), { head: 12, tail: 1 });
+  t.equal(sharedEnds('buy("kettle")', 'buy("kettle", key)'), { head: 12, tail: 1 });
+  t.equal(sharedEnds("aa", "aaa"), { head: 2, tail: 0 });
+});
 
-test("Every kind of scene parses and shows its first item from the start", (t) => {
-  const parsed = parseScriptWords("Penetration drives *loyalty*, not the reverse.");
-  const cue = resolveCueMs(parsed.words, "loyalty", 9999);
-  t.equal(cue < 9999 && cue > 0, true);
+test("An exhibit says what is wrong with it", (t) => {
+  const { words } = parseScriptWords("The card is charged.");
+  const exhibit = parseExhibit(JSON.stringify({ lines: [{ id: "card", text: "£0" }], steps: [{ on: "charged", set: { cart: "£40" } }, { on: "refund" }] }))!;
+  t.equal(problemsOf(exhibit, words).length, 2);
+  t.equal(framesOf(exhibit, words).length, 2);
+  t.equal(parseExhibit('{"lines":[{"id":1}],"steps":[]}'), null);
+  t.equal(parseExhibit("nonsense"), null);
+});
 
-  const samples = [
-    { kind: "flow", kicker: "DOUBLE JEOPARDY", steps: [{ label: "Reach" }, { label: "Penetration" }], loopLabel: "COMPOUNDS" },
-    {
-      kind: "contrast",
-      kicker: "MYTH VS DATA",
-      left: { label: "Loyalty Myth", items: [{ text: "Focus on superfans" }] },
-      right: { label: "Panel Reality", items: [{ text: "Grow light buyers" }] },
-    },
-    { kind: "bars", kicker: "BUYER SHARE", bars: [{ label: "Light Buyers", value: 78, tone: "accent" }] },
-    {
-      kind: "matrix",
-      kicker: "AVAILABILITY",
-      xLow: "Low",
-      xHigh: "High",
-      yLow: "Low",
-      yHigh: "High",
-      points: [{ quadrant: "tr", label: "Market Leader" }],
-    },
-    { kind: "stack", kicker: "GROWTH STACK", layers: [{ label: "Physical" }, { label: "Mental" }] },
-    { kind: "timeline", kicker: "STUDY", stops: [{ marker: "01", label: "Baseline" }, { marker: "02", label: "Reach" }] },
-  ];
-
-  for (const sample of samples) {
-    const scene = parseMotionScene(JSON.stringify(sample));
-    t.equal(scene !== null, true);
-    const shapes = buildMotionShapes(scene!, 760, 428, parsed.words, parsed.durationMs, 0);
-    const shown = shapes.flatMap((shape) => ("text" in shape ? [shape.text.toUpperCase()] : []));
-    t.equal(shown.includes(sample.kicker), true);
-    t.equal(shown.some((text) => FIRST_LABELS.includes(text)), true);
+test("Every part of the lesson that comes with the app draws from start to end", (t) => {
+  for (const { text, exhibit } of doingThingsTwice.parts) {
+    const { words, durationMs } = parseScriptWords(text);
+    t.equal(problemsOf(exhibit, words), []);
+    const frames = framesOf(exhibit, words);
+    t.equal(frames.length, exhibit.steps.length + 1);
+    for (let i = 0; i <= 40; i++) {
+      const drawn = JSON.stringify(drawExhibit(exhibit, frames, 640, 600, (durationMs * i) / 40));
+      // A number that isn't one is written as null.
+      t.equal(drawn.includes("null"), false);
+    }
   }
-});
-
-test("A long sentence breaks into lines of about the same length", (t) => {
-  const lines = buildSubtitleLines(parseScriptWords(`${"word ".repeat(14)}end.`).words);
-  t.equal(lines.map(({ words }) => words.length), [8, 7]);
 });
 
 test("A plan that is still being written gives only its complete chapters", (t) => {
@@ -162,7 +140,7 @@ test("Research shows next to the plan while it runs, and goes away when the plan
   t.sees("Finding the book");
 });
 
-test("A lesson that plays is only the subtitles and the animation", (t) => {
+test("A lesson that plays is only the words and the exhibit", (t) => {
   const id = research(t, { status: "ready" });
   const beats = [1, 2].map((order) => ({
     id: `${id}-b${order}`,
@@ -173,7 +151,7 @@ test("A lesson that plays is only the subtitles and the animation", (t) => {
     text: "Growth isn't a loyalty game. It's a reach game, and it always was.",
     imagePrompt: "",
     imageUrl: "",
-    layersJson: JSON.stringify({ kind: "flow", steps: [{ label: "Reach" }, { label: "Growth" }] }),
+    layersJson: JSON.stringify({ lines: [{ id: "reach", text: "reach 1" }], steps: [{ on: "game", set: { reach: "reach 2" } }] }),
     audioUrl: "",
     timingsJson: "[]",
     durationMs: 6000,
