@@ -356,10 +356,13 @@ Choreograph 3 to 4 crisp voice-narrated motion-graphics beats (like effect.insti
   return streamNeonJson<PlannedChapter>(ai, prompt, CHAPTER_SCHEMA, onThought);
 }
 
+const CALM_NARRATOR = "calm, warm, unhurried narrator speaking clearly with natural conversational pauses";
+
 export async function generateGoogleVoice(
   ai: GoogleGenAI,
   spokenText: string,
   voice: string,
+  style = CALM_NARRATOR,
 ): Promise<{ wavBytes: Uint8Array; durationMs?: number }> {
   const response = await ai.interactions.create({
     model: TTS_MODEL,
@@ -373,7 +376,7 @@ export async function generateGoogleVoice(
             annotations: [
               {
                 type: "speech_metadata",
-                style: "calm, warm, unhurried narrator speaking clearly with natural conversational pauses",
+                style,
               },
             ],
           },

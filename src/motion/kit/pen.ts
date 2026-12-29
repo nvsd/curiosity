@@ -12,7 +12,19 @@ export const C = {
   ink: 0xf2f2ed,
   outcome: 0xf0531f,
   good: 0x5fb892,
-  bad: 0xd9626b,
+  bad: 0xe0525c,
+  // The machines: a pale case, black glass and dark print.
+  glass: 0x08090a,
+  shadow: 0x000000,
+  shellHigh: 0xe9e9e3,
+  shell: 0xd3d3cb,
+  shellEdge: 0xa3a39b,
+  shellDeep: 0x8b8b84,
+  key: 0xf6f6f1,
+  print: 0x2b2d31,
+  printSoft: 0x73746f,
+  dial: 0x3b3e45,
+  dialLow: 0x24262b,
 } as const;
 
 /** Scenes are drawn in a room of this size, with 0, 0 in its middle. */

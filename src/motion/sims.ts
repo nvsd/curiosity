@@ -21,10 +21,10 @@ interface Sim {
 }
 
 const SIMS: Record<SimId, Sim> = {
-  "guardrail-bypass": { made: 46.56, draw: guardrailBypass },
-  "test-vs-screen": { made: 41.36, draw: testVsScreen },
-  "verify-loop": { made: 53.38, draw: verifyLoop },
-  "outcome-loop": { made: 43.93, draw: outcomeLoop },
+  "guardrail-bypass": { made: 58.33, draw: guardrailBypass },
+  "test-vs-screen": { made: 56.75, draw: testVsScreen },
+  "verify-loop": { made: 70.51, draw: verifyLoop },
+  "outcome-loop": { made: 65.28, draw: outcomeLoop },
   "wide-fanout": { made: 61.96, draw: wideFanout },
   "plan-pruning": { made: 62.14, draw: planPruning },
   "model-router": { made: 52.07, draw: modelRouter },
