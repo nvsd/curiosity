@@ -10,7 +10,7 @@ export const INK = {
   border: 0x282d37,
   borderStrong: 0x3b4250,
   text: 0xf2f2ed,
-  muted: 0x8d939e,
+  muted: 0x969ca8,
   accent: 0xe84a1b,
   success: 0x34d399,
   info: 0x60a5fa,

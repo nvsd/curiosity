@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createSyncServer, sqliteSyncBackend, SYNC_CORS_HEADERS } from "doomed/server";
 import { runBookResearchPipeline, runChapterPipeline } from "./server/pipeline";
+import { hasElevenLabsKey } from "./server/voice";
 import { instituteSync } from "./src/sync";
 
 // Read 1Password local .env FIFO named pipe directly into process.env without logging values.
@@ -93,4 +94,6 @@ const server = Bun.serve({
   websocket: syncServer.websocket,
 });
 
-console.log(`Institute API v2 listening at ${server.url} (GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? "loaded" : "missing"})`);
+console.log(
+  `Institute API v2 listening at ${server.url} (GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? "loaded" : "missing"}, Voice: ${hasElevenLabsKey() ? "ElevenLabs" : "Google fallback — set ELEVENLABS_API_KEY for ElevenLabs"})`,
+);

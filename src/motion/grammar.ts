@@ -110,9 +110,45 @@ export interface TimelineScene {
   stops: TimelineStop[];
 }
 
-export type MotionScene = FlowScene | ContrastScene | BarsScene | MatrixScene | StackScene | TimelineScene;
+export type SimId =
+  | "guardrail-bypass"
+  | "test-vs-screen"
+  | "wide-fanout"
+  | "plan-pruning"
+  | "model-router"
+  | "mockup-morph"
+  | "agent-doorway"
+  | "film-harness"
+  | "root-cause-tree"
+  | "daily-retro"
+  | "bwf-git-river"
+  | "fg-coach-loop";
 
-const VALID_KINDS = new Set(["flow", "contrast", "bars", "matrix", "stack", "timeline"]);
+export interface SimScene {
+  kind: "sim";
+  id: SimId;
+  kicker?: string;
+  /** Named semantic moments mapped to exact spoken trigger words in `beat.text`. */
+  cues?: Record<string, string>;
+}
+
+export type MotionScene = FlowScene | ContrastScene | BarsScene | MatrixScene | StackScene | TimelineScene | SimScene;
+
+const VALID_KINDS = new Set(["flow", "contrast", "bars", "matrix", "stack", "timeline", "sim"]);
+const VALID_SIMS = new Set<string>([
+  "guardrail-bypass",
+  "test-vs-screen",
+  "wide-fanout",
+  "plan-pruning",
+  "model-router",
+  "mockup-morph",
+  "agent-doorway",
+  "film-harness",
+  "root-cause-tree",
+  "daily-retro",
+  "bwf-git-river",
+  "fg-coach-loop",
+]);
 
 const str = (v: unknown, fb = ""): string => (typeof v === "string" ? v.trim() : fb);
 const opt = (v: unknown): string | undefined => str(v) || undefined;
@@ -131,6 +167,18 @@ export function parseMotionScene(rawJson: string): MotionScene | null {
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || !VALID_KINDS.has(raw.kind)) return null;
   const kicker = opt(raw.kicker);
+
+  if (raw.kind === "sim") {
+    const id = str(raw.id);
+    if (!VALID_SIMS.has(id)) return null;
+    const cues: Record<string, string> = {};
+    if (raw.cues && typeof raw.cues === "object") {
+      for (const [k, v] of Object.entries(raw.cues)) {
+        if (typeof v === "string" && v.trim()) cues[k] = v.trim();
+      }
+    }
+    return { kind: "sim", id: id as SimId, kicker, cues };
+  }
 
   if (raw.kind === "flow") {
     const steps: FlowStep[] = Array.isArray(raw.steps)

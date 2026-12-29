@@ -1,6 +1,7 @@
 import { type AppTest, test } from "doomed/test";
 import { alignScriptTimings, parseOffsetMs } from "../server/align";
 import { readPartialBook } from "../server/partial";
+import { charactersToWordTimings } from "../server/voice";
 import { buildMotionShapes, parseMotionScene, resolveCueMs } from "./motion";
 import { activeSubtitleLine, buildSubtitleLines, parseScriptWords } from "./subtitles";
 import { parseTrace } from "./trace";
@@ -26,6 +27,29 @@ test("Word alignment maps Gemini Transcribe offsets cleanly", (t) => {
   );
   t.equal(aligned.timings.length, 6);
   t.equal(aligned.timings[0], 100);
+});
+
+test("ElevenLabs character alignment maps cleanly to word timings", (t) => {
+  const { words, durationMs } = charactersToWordTimings({
+    characters: ["H", "i", " ", "A", "I"],
+    character_start_times_seconds: [0.0, 0.08, 0.16, 0.2, 0.3],
+    character_end_times_seconds: [0.08, 0.16, 0.2, 0.3, 0.45],
+  });
+  t.equal(words.length, 2);
+  t.equal(words[0]?.word, "Hi");
+  t.equal(words[0]?.startMs, 0);
+  t.equal(words[1]?.word, "AI");
+  t.equal(words[1]?.startMs, 200);
+  t.equal(durationMs, 600);
+});
+
+test("Kinetic simulation scenes parse and render shapes across time", (t) => {
+  const parsed = parseScriptWords("Watch the agent hit the *wall* and *route* around to *oversight*.");
+  const scene = parseMotionScene(JSON.stringify({ kind: "sim", id: "guardrail-bypass", kicker: "GATES VS OVERSIGHT", cues: { wall: "wall", route: "route", oversight: "oversight" } }));
+  t.equal(scene !== null, true);
+  const early = buildMotionShapes(scene!, 760, 428, parsed.words, parsed.durationMs, 500);
+  const late = buildMotionShapes(scene!, 760, 428, parsed.words, parsed.durationMs, parsed.durationMs);
+  t.equal(early.length > 5 && late.length > 5, true);
 });
 
 const FIRST_LABELS = ["REACH", "LOYALTY MYTH", "LIGHT BUYERS", "MARKET LEADER", "PHYSICAL", "BASELINE"];

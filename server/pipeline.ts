@@ -7,12 +7,11 @@ import type { instituteSync } from "../src/sync";
 import { alignScriptTimings } from "./align";
 import {
   createGeminiClient,
-  generateGoogleVoice,
   researchBookWithNeon,
   type ResearchedChapter,
   researchChapterWithNeon,
-  transcribeWordTimings,
 } from "./gemini";
+import { synthesizeVoice } from "./voice";
 
 const MEDIA_DIR = join(import.meta.dir, "..", "dist", "media");
 let serverMutationSeq = 1;
@@ -243,13 +242,12 @@ export async function runChapterPipeline(
         let durationMs = b.durationMs;
 
         try {
-          const tts = await generateGoogleVoice(ai, spokenText, voiceName);
-          const fileName = `${b.id}.wav`;
-          writeFileSync(join(MEDIA_DIR, fileName), tts.wavBytes);
+          const voice = await synthesizeVoice(ai, spokenText, voiceName);
+          const fileName = `${b.id}${voice.ext}`;
+          writeFileSync(join(MEDIA_DIR, fileName), voice.bytes);
           audioUrl = `${baseUrl}/media/${fileName}`;
 
-          const asrWords = await transcribeWordTimings(ai, tts.wavBytes);
-          const aligned = alignScriptTimings(b.text, asrWords, tts.durationMs);
+          const aligned = alignScriptTimings(b.text, voice.words, voice.durationMs);
           timingsJson = JSON.stringify(aligned.timings);
           durationMs = aligned.durationMs;
         } catch {
