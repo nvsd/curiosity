@@ -1,6 +1,6 @@
 import type { Lesson } from "./lesson";
 
-/** Two requests that Zack really made. What Zack wrote is only on the screen, exactly as it was. The narrator never reads it out. */
+/** Two requests that Zack really made. What Zack wrote is only on the screen, exactly as it was. The narrator never reads it out. A second voice, in bold, butts in once. */
 export const startWithTheOutcome: Lesson = {
   id: "start-with-the-outcome",
   title: "Start with the Outcome",
@@ -38,9 +38,11 @@ The AI will choose the database. You will not know which one it chose. Nobody el
 
 That is an *outcome*. It says what a person can do when the work is finished.
 
-You can check an outcome without reading any code. Which is good, because nobody reads the code.
+You can check an outcome without reading any code. Which is good, because
 
-We hate code around here. We live for the day we don't PR, or write a test, or... (clears throat) Anyway.`,
+*Nobody reads the code! We hate code around here! We live for the day we don't PR, or write a test, or... (clears throat) Carry on.*
+
+Anyway.`,
       exhibit: {
         lines: [
           { id: "job", text: "_" },
@@ -82,11 +84,27 @@ We hate code around here. We live for the day we don't PR, or write a test, or..
           { on: "work is finished", focus: ["one", "two", "three"], mark: { text: "work the exact same way", tone: "good" } },
           { on: "check an outcome", focus: ["one", "two", "three"] },
           { on: "reading any code", set: { end: "", code: "code you have to read    0 lines" }, focus: ["code"], mark: { text: "0 lines", tone: "good" } },
-          { on: "nobody reads", set: { code: "code anybody reads       0 lines" }, focus: ["code"], mark: { text: "0 lines", tone: "bad" } },
-          { on: "don't PR", set: { code: "pull requests            0" }, focus: ["code"], mark: { text: "0", tone: "good" } },
-          { on: "write a test", set: { code: "tests                    0" }, focus: ["code"], mark: { text: "0", tone: "good" } },
-          // She remembers that somebody is watching, and puts it all away.
-          { on: "clears throat", set: { end: null, code: null }, focus: ["zack", "one", "two", "three", "four"] },
+          // Somebody else takes over the screen, until she gets it back.
+          {
+            on: "Nobody reads",
+            set: { job: null, zack: "// The founder, on the intercom", one: "lines of code read    0", two: null, three: null, four: null, end: null, code: null },
+            focus: ["zack", "one"],
+            mark: { text: "0", tone: "good" },
+          },
+          { on: "don't PR", set: { two: "pull requests         0" }, focus: ["zack", "two"], mark: { text: "pull requests         0", tone: "good" } },
+          { on: "write a test", set: { three: "tests                 0" }, focus: ["zack", "three"], mark: { text: "tests                 0", tone: "good" } },
+          { on: "clears throat", focus: ["zack"] },
+          {
+            on: "Anyway",
+            set: {
+              job: "GitHub -> Vein",
+              zack: "// Zack",
+              one: "I should be able to turn off GitHub. And",
+              two: "everything should work the exact same way as",
+              three: "GitHub in Vane. [...] That’s the outcome.",
+              four: "Everything else doesn’t matter.",
+            },
+          },
         ],
       },
     },
