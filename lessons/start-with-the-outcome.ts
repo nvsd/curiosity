@@ -38,7 +38,7 @@ The AI will choose the database. You will not know which one it chose. Nobody el
 
 That is an *outcome*. It says what a person can do when the work is finished.
 
-Zack spelled Vein wrong. It is still an outcome.
+Vein is Zack's own product, and Zack spelled it wrong. It is still an outcome.
 
 You can check an outcome without reading any code. Which is good, because nobody reads the code.
 
@@ -85,7 +85,8 @@ Anyway.`,
           { on: "a person can do", focus: ["one"], mark: { text: "turn off GitHub", tone: "good" } },
           { on: "work is finished", focus: ["one", "two", "three"], mark: { text: "work the exact same way", tone: "good" } },
           // "Vane" is how it was dictated. It stays, and she notices.
-          { on: "spelled Vein", focus: ["three"], mark: { text: "Vane", tone: "bad" } },
+          { on: "Zack's own product", focus: ["job"] },
+          { on: "spelled it wrong", focus: ["three"], mark: { text: "Vane", tone: "bad" } },
           { on: "still an outcome", focus: ["three"], mark: { text: "the outcome", tone: "good" } },
           { on: "check an outcome", focus: ["one", "two", "three"] },
           { on: "reading any code", set: { end: "", code: "code you have to read    0 lines" }, focus: ["code"], mark: { text: "0 lines", tone: "good" } },
