@@ -7,7 +7,7 @@
  * 4. A name comes last. Something has to have happened before it is worth a word.
  */
 export const NARRATOR =
-  "an American woman, warm, close and unhurried, talking to one person as if they were in the same quiet room; lightly amused, never announcing; the jokes are said as softly and plainly as the facts; full stop pauses of about a second; never sings a joke, never sneers, never chuckles";
+  "an American woman, warm, close and unhurried, talking to one person as if they were in the same quiet room; lightly amused, never announcing; the jokes are said as softly and plainly as the facts; short, natural pauses between sentences and paragraphs, as in conversation; never sings a joke, never sneers, never chuckles";
 
 export const CHAPTER_SCHEMA = {
   type: "object",
