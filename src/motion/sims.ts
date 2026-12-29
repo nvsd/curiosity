@@ -5,6 +5,8 @@ import { Pen } from "./kit/pen";
 import { Clock } from "./kit/time";
 import { guardrailBypass } from "./sim/ch1";
 import { testVsScreen } from "./sim/ch1-tests";
+import { outcomeLoop } from "./sim/ch1-loop";
+import { verifyLoop } from "./sim/ch1-verify";
 import { planPruning, wideFanout } from "./sim/ch2";
 import { mockupMorph, modelRouter } from "./sim/ch3";
 import { agentDoorway, filmHarness } from "./sim/ch4";
@@ -19,8 +21,10 @@ interface Sim {
 }
 
 const SIMS: Record<SimId, Sim> = {
-  "guardrail-bypass": { made: 52.8, draw: guardrailBypass },
-  "test-vs-screen": { made: 60.31, draw: testVsScreen },
+  "guardrail-bypass": { made: 46.56, draw: guardrailBypass },
+  "test-vs-screen": { made: 41.36, draw: testVsScreen },
+  "verify-loop": { made: 53.38, draw: verifyLoop },
+  "outcome-loop": { made: 43.93, draw: outcomeLoop },
   "wide-fanout": { made: 61.96, draw: wideFanout },
   "plan-pruning": { made: 62.14, draw: planPruning },
   "model-router": { made: 52.07, draw: modelRouter },

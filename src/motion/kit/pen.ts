@@ -1,23 +1,18 @@
 import { clamp, type CanvasColor, type Drawing } from "doomed";
 import { DIGITS } from "./digits";
 
-/** The colors of the illustrated scenes. The agent is the only thing in vermilion, so people always find it. */
+/** The colors of the drawn scenes. Vermilion means one thing: the outcome that people asked for. */
 export const C = {
   bg: 0x0e0f11,
-  floor: 0x17191e,
-  panel: 0x1a1d23,
-  raised: 0x262a32,
-  line: 0x3a404c,
+  panel: 0x15171b,
+  raised: 0x20232a,
+  line: 0x343943,
   dim: 0x5d6472,
   soft: 0x969ca8,
   ink: 0xf2f2ed,
-  agent: 0xf0531f,
-  agentDark: 0xb93510,
-  good: 0x34d399,
-  bad: 0xff5a70,
-  onPaper: 0x1b1d22,
-  cool: 0x5aa9ff,
-  warm: 0xf6b13c,
+  outcome: 0xf0531f,
+  good: 0x5fb892,
+  bad: 0xd9626b,
 } as const;
 
 /** Scenes are drawn in a room of this size, with 0, 0 in its middle. */
@@ -30,7 +25,6 @@ interface Frame {
   x: number;
   y: number;
   scale: number;
-  turn: number;
   alpha: number;
 }
 
@@ -62,7 +56,7 @@ export class Pen {
 
   constructor(shapes: Drawing[], private readonly width: number, private readonly height: number) {
     this.shapes = shapes;
-    this.frame = { x: width / 2, y: height / 2, scale: Math.min(width / ROOM.width, height / ROOM.height), turn: 0, alpha: 1 };
+    this.frame = { x: width / 2, y: height / 2, scale: Math.min(width / ROOM.width, height / ROOM.height), alpha: 1 };
   }
 
   /** Lets everything fade away at the top and the bottom, because the room has no frame. */
@@ -74,30 +68,28 @@ export class Pen {
   }
 
   private place(x: number, y: number): [number, number] {
-    const { x: ox, y: oy, scale, turn } = this.frame;
-    if (turn === 0) return [ox + x * scale, oy + y * scale];
-    const [cos, sin] = [Math.cos(turn) * scale, Math.sin(turn) * scale];
-    return [ox + x * cos - y * sin, oy + x * sin + y * cos];
+    const { x: ox, y: oy, scale } = this.frame;
+    return [ox + x * scale, oy + y * scale];
   }
 
   /** Looks at a point from nearer or further away. Everything drawn after this moves with it. */
-  camera(x: number, y: number, zoom = 1, turn = 0): void {
+  camera(x: number, y: number, zoom = 1): void {
     const { frame } = this;
-    this.frame = { ...frame, scale: frame.scale * zoom, turn: frame.turn + turn };
+    this.frame = { ...frame, scale: frame.scale * zoom };
     const [ax, ay] = this.place(x, y);
     this.frame.x += frame.x - ax;
     this.frame.y += frame.y - ay;
   }
 
   /** Draws a part of the scene in its own place. */
-  group(at: { x?: number; y?: number; scale?: number; turn?: number; a?: number }, draw: () => void): void {
+  group(at: { x?: number; y?: number; scale?: number; a?: number }, draw: () => void): void {
     const { frame } = this;
     const alpha = frame.alpha * clamp(at.a ?? 1, 0, 1);
     const scale = frame.scale * (at.scale ?? 1);
     if (alpha <= 0.01 || scale <= 0.001) return;
     const [x, y] = this.place(at.x ?? 0, at.y ?? 0);
     this.frames.push(frame);
-    this.frame = { x, y, scale, turn: frame.turn + (at.turn ?? 0), alpha };
+    this.frame = { x, y, scale, alpha };
     draw();
     this.frame = this.frames.pop()!;
   }
@@ -109,9 +101,8 @@ export class Pen {
   box(x: number, y: number, w: number, h: number, look: BoxLook = {}): void {
     const alpha = this.alpha(look.a);
     if (alpha <= 0.01 || w <= 0.2 || h <= 0.2) return;
-    const { scale, turn } = this.frame;
+    const { scale } = this.frame;
     const r = Math.min(look.r ?? 0, w / 2, h / 2);
-    if (Math.abs(turn) > 0.002) return this.turnedBox(x, y, w, h, r, look);
     const [left, top] = this.place(x - w / 2, y - h / 2);
     this.shapes.push({
       box: true,
@@ -127,19 +118,6 @@ export class Pen {
         : {}),
       ...(look.edge !== undefined ? { border: look.edge, borderWidth: (look.edgeWidth ?? 1.5) * scale } : {}),
     });
-  }
-
-  private turnedBox(x: number, y: number, w: number, h: number, r: number, look: BoxLook): void {
-    const points: number[] = [];
-    const corners = [[1, -1, -90], [1, 1, 0], [-1, 1, 90], [-1, -1, 180]] as const;
-    const steps = r > 1 ? 4 : 0;
-    for (const [sx, sy, from] of corners) {
-      for (let i = 0; i <= steps; i++) {
-        const angle = ((from + (steps ? (i / steps) * 90 : 45)) * Math.PI) / 180;
-        points.push(x + sx * (w / 2 - r) + Math.cos(angle) * r, y + sy * (h / 2 - r) + Math.sin(angle) * r);
-      }
-    }
-    this.shape(points, look.fill ?? C.panel, look.a, look.edge, look.edgeWidth ?? (look.edge === undefined ? 0 : 1.5));
   }
 
   /** A filled outline. */
@@ -182,31 +160,11 @@ export class Pen {
     this.line(points, color, width, a);
   }
 
-  /** Light that fades away from its middle. */
-  glow(x: number, y: number, r: number, color: number, a = 0.3): void {
-    const alpha = this.alpha(a);
-    if (alpha <= 0.004 || r <= 1) return;
-    const [cx, cy] = this.place(x, y);
-    this.shapes.push({ circle: true, x: cx, y: cy, radius: r * this.frame.scale, color, gradient: { to: color, toAlpha: 0, radial: true }, alpha });
-  }
-
-  oval(x: number, y: number, rx: number, ry: number, color: number, a = 1, turn = 0): void {
-    const points: number[] = [];
-    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
-    const steps = Math.max(rx, ry) * this.frame.scale > 20 ? 56 : 24;
-    for (let i = 0; i < steps; i++) {
-      const angle = (i / steps) * Math.PI * 2;
-      const [px, py] = [Math.cos(angle) * rx, Math.sin(angle) * ry];
-      points.push(x + px * cos - py * sin, y + px * sin + py * cos);
-    }
-    this.shape(points, color, a);
-  }
-
   /** Words in the nearest size there is. Too small to read, they are left out. */
   text(x: number, y: number, text: string, look: TextLook = {}): void {
     const alpha = this.alpha(look.a);
     const px = (look.size ?? 14) * this.frame.scale;
-    if (alpha <= 0.02 || px < 9 || Math.abs(this.frame.turn) > 0.03) return;
+    if (alpha <= 0.02 || px < 9) return;
     const [size, height] = SIZES.reduce((best, one) => (Math.abs(one[1] - px) < Math.abs(best[1] - px) ? one : best));
     const [cx, cy] = this.place(x, y);
     this.shapes.push({
@@ -223,7 +181,7 @@ export class Pen {
   }
 
   /** A large number, drawn with lines, because text has no size like this. */
-  number(x: number, y: number, text: string, height: number, color: number, width = height * 0.13, a = 1): void {
+  number(x: number, y: number, text: string, height: number, color: number, width = height * 0.075, a = 1): void {
     const wide = height * 0.56;
     const step = wide + height * 0.24;
     let left = x - (text.length * step - height * 0.24) / 2;

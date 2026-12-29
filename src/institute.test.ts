@@ -1,3 +1,4 @@
+import { SIM_IDS } from "./motion/grammar";
 import { type AppTest, test } from "doomed/test";
 import { alignScriptTimings, parseOffsetMs } from "../server/align";
 import { readPartialBook } from "../server/partial";
@@ -52,7 +53,6 @@ test("Kinetic simulation scenes parse and render shapes across time", (t) => {
   t.equal(early.length > 5 && late.length > 5, true);
 });
 
-const SIM_IDS = ["guardrail-bypass", "test-vs-screen", "wide-fanout", "plan-pruning", "model-router", "mockup-morph", "agent-doorway", "film-harness", "root-cause-tree", "daily-retro", "bwf-git-river", "fg-coach-loop"];
 
 test("Every illustrated scene draws from start to end, the same each time, with any recording", (t) => {
   const { words, durationMs } = parseScriptWords("A recording that has none of the words the scenes wait for.");

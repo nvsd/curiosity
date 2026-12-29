@@ -110,19 +110,23 @@ export interface TimelineScene {
   stops: TimelineStop[];
 }
 
-export type SimId =
-  | "guardrail-bypass"
-  | "test-vs-screen"
-  | "wide-fanout"
-  | "plan-pruning"
-  | "model-router"
-  | "mockup-morph"
-  | "agent-doorway"
-  | "film-harness"
-  | "root-cause-tree"
-  | "daily-retro"
-  | "bwf-git-river"
-  | "fg-coach-loop";
+export const SIM_IDS = [
+  "guardrail-bypass",
+  "test-vs-screen",
+  "verify-loop",
+  "outcome-loop",
+  "wide-fanout",
+  "plan-pruning",
+  "model-router",
+  "mockup-morph",
+  "agent-doorway",
+  "film-harness",
+  "root-cause-tree",
+  "daily-retro",
+  "bwf-git-river",
+  "fg-coach-loop",
+] as const;
+export type SimId = (typeof SIM_IDS)[number];
 
 export interface SimScene {
   kind: "sim";
@@ -135,20 +139,7 @@ export interface SimScene {
 export type MotionScene = FlowScene | ContrastScene | BarsScene | MatrixScene | StackScene | TimelineScene | SimScene;
 
 const VALID_KINDS = new Set(["flow", "contrast", "bars", "matrix", "stack", "timeline", "sim"]);
-const VALID_SIMS = new Set<string>([
-  "guardrail-bypass",
-  "test-vs-screen",
-  "wide-fanout",
-  "plan-pruning",
-  "model-router",
-  "mockup-morph",
-  "agent-doorway",
-  "film-harness",
-  "root-cause-tree",
-  "daily-retro",
-  "bwf-git-river",
-  "fg-coach-loop",
-]);
+const VALID_SIMS = new Set<string>(SIM_IDS);
 
 const str = (v: unknown, fb = ""): string => (typeof v === "string" ? v.trim() : fb);
 const opt = (v: unknown): string | undefined => str(v) || undefined;
