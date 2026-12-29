@@ -13,7 +13,7 @@ export const startWithTheOutcome: Lesson = {
 
 It is one sentence. It says who the app is for, and what it should do for them. It does not mention a database.
 
-The AI will choose the database. You will not know which one it chose. Nobody else does either.`,
+The AI will choose the database. You will not know which one it chose. Nobody else does either. (How does this even work?)`,
       exhibit: {
         lines: [
           { id: "who", text: "_" },
@@ -40,7 +40,9 @@ That is an *outcome*. It says what a person can do when the work is finished.
 
 You can check an outcome without reading any code. Which is good, because nobody reads the code.
 
-We hate code around here. We live for the day we don't PR, or write a test, or... (clears throat) Anyway.`,
+We hate code around here. We live for the day we don't PR, or write a test, or move a ticket, or find a bug, or...
+
+Anyway.`,
       exhibit: {
         lines: [
           { id: "job", text: "_" },
@@ -85,8 +87,10 @@ We hate code around here. We live for the day we don't PR, or write a test, or..
           { on: "nobody reads", set: { code: "code anybody reads       0 lines" }, focus: ["code"], mark: { text: "0 lines", tone: "bad" } },
           { on: "don't PR", set: { code: "pull requests            0" }, focus: ["code"], mark: { text: "0", tone: "good" } },
           { on: "write a test", set: { code: "tests                    0" }, focus: ["code"], mark: { text: "0", tone: "good" } },
+          { on: "move a ticket", set: { code: "tickets moved            0" }, focus: ["code"], mark: { text: "0", tone: "good" } },
+          { on: "find a bug", set: { code: "bugs found               0" }, focus: ["code"], mark: { text: "0", tone: "good" } },
           // She remembers that somebody is watching, and puts it all away.
-          { on: "clears throat", set: { end: null, code: null }, focus: ["zack", "one", "two", "three", "four"] },
+          { on: "Anyway", set: { end: null, code: null }, focus: ["zack", "one", "two", "three", "four"] },
         ],
       },
     },
