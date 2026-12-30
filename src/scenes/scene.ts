@@ -42,8 +42,8 @@ export interface WordsLook {
   shift?: (paragraph: number) => number;
   /** The words are at the bottom, over a picture that fills the window. */
   isSubtitle?: boolean;
-  /** From 1 to 0 for each word, when words go out. */
-  light?: (index: number) => number;
+  /** How many of the words have gone out, from 0 to 1. They go in the order in which they were said. */
+  out?: number;
 }
 
 /** What a picture of the lesson's controls shows. The real ones come back as soon as the viewer moves. */
@@ -53,8 +53,6 @@ export interface ControlsLook {
   isPlaying?: boolean;
   speed?: number;
   lit?: "play" | "speed";
-  /** How visible the `Finish` button is. */
-  finish?: number;
 }
 
 /** A question with one button. When it is pressed, the narrator says something else, in a recording of its own. */
@@ -77,6 +75,8 @@ export interface Scene {
   controls?: (shot: Shot) => ControlsLook | undefined;
   /** The controls are hidden when it starts, because it draws its own picture of them. */
   startsAlone?: boolean;
+  /** Nothing but the button to go on is there when it is over, until the viewer moves. */
+  endsAlone?: boolean;
   /** A silence that ends when the viewer presses play. */
   hold?: (shot: Shot) => { from: number; to: number };
   /** Asks the viewer to press a button, and goes on without them after a while. */

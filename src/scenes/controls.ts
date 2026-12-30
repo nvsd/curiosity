@@ -9,7 +9,7 @@ const MUTED = 0x9499a3;
 /** A picture of the lesson's own controls, exactly where they are, for when the narrator uses them. */
 export function drawControls(shot: Shot, look: ControlsLook): void {
   const { pen, atMs, durationMs, controls, part: { index, count } } = shot;
-  const { alpha, ratio = atMs / durationMs, isPlaying = true, speed = 1, lit, finish = 0 } = look;
+  const { alpha, ratio = atMs / durationMs, isPlaying = true, speed = 1, lit } = look;
   if (alpha <= 0.01) return;
   const { shapes } = pen;
   const { track, play, parts, speed: speedAt } = controls;
@@ -27,8 +27,4 @@ export function drawControls(shot: Shot, look: ControlsLook): void {
     shapes.push({ x: parts.x + i * 29.5, y: parts.y - 9, text: String(i + 1), size: "sm", align: "center", color: i === index ? TEXT : MUTED, alpha });
   }
   shapes.push({ x: speedAt.x, y: speedAt.y - 9, text: `${speed}×`, size: "sm", align: "center", color: lit === "speed" ? TEXT : MUTED, alpha });
-  if (finish > 0) {
-    const [cx, cy] = [shot.room.width / 2, play.y];
-    shapes.push({ box: true, x: cx - 44, y: cy - 18, width: 88, height: 36, radius: 8, color: 0xcf3d12, alpha: finish * alpha }, { x: cx, y: cy - 11, text: "Finish", size: "md", bold: "medium", align: "center", color: 0xffffff, alpha: finish * alpha });
-  }
 }

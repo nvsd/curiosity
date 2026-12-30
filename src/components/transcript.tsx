@@ -33,8 +33,13 @@ function inkOf(word: TimedWord, next: TimedWord | undefined, atMs: number): "mut
   return atMs <= word.end + 80 && !(next && atMs >= next.start) ? "accent" : "text";
 }
 
+/** A word that has gone out leaves its room, so the others don't move. */
+const gone = (display: string): string => "\u00a0".repeat(display.length);
+
 /** Everything the narrator says in this part. People can read ahead, or find their place again. */
 export function Transcript({ words, atMs, isLarge, prompt, onPrompt, side, look }: TranscriptProps) {
+  const first = words[0]?.index ?? 0;
+  const out = first + words.length * (look?.out ?? 0);
   const paragraphs = Map.groupBy(words, ({ paragraph }) => paragraph);
   return (
     <Stack label="Transcript" gap="lg" width={look?.isSubtitle ? undefined : "fill"} maxWidth={WIDEST + side * 2}>
@@ -45,7 +50,7 @@ export function Transcript({ words, atMs, isLarge, prompt, onPrompt, side, look 
         <Text size={isLarge ? "md" : "sm"} mono lineHeight={isLarge ? LINE.large : LINE.small}>
           {spoken.map((word, i) => (
             <Text key={word.index} color={inkOf(word, spoken[i + 1], atMs)} weight={word.strong ? "bold" : undefined}>
-              {i === spoken.length - 1 ? word.display : `${word.display} `}
+              {`${word.index < out ? gone(word.display) : word.display}${i === spoken.length - 1 ? "" : " "}`}
             </Text>
           ))}
         </Text>
@@ -54,7 +59,7 @@ export function Transcript({ words, atMs, isLarge, prompt, onPrompt, side, look 
       })}
       <Stack direction="row" gap="md" align="center" minHeight={40} padding={{ x: side }}>
         {prompt && <Press label={prompt} color="accent" onPress={onPrompt} />}
-        {prompt && (
+        {prompt && !look?.out && (
           <Text size="xs" color="muted">
             or press Space
           </Text>

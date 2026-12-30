@@ -6,6 +6,7 @@ import { oneThingPerTest } from "./one-thing-per-test";
 import { finishItThenShowIt } from "./finish-it-then-show-it";
 import { automateYourselfOut } from "./automate-yourself-out";
 import { keepAgentsMdSlim } from "./keep-agents-md-slim";
+import { removeLawsAndGates } from "./remove-laws-and-gates";
 import type { Scene } from "./scene";
 import { askOf as askIn, holdOf as holdIn } from "./shot";
 
@@ -22,6 +23,7 @@ export const SCENES: Record<string, Scene> = {
   ...finishItThenShowIt,
   ...automateYourselfOut,
   ...keepAgentsMdSlim,
+  ...removeLawsAndGates,
 };
 
 /** The scene that a part names, if it names one. */

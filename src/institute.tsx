@@ -2,7 +2,7 @@ import { choice, clamp, feature, flag, number, optional, record, Sound, Stack, t
 import { CourseView, type CourseChapterItem } from "./components/course";
 import { Home, type HomeCourse } from "./components/home";
 import { Theater, type TheaterBeat } from "./components/theater";
-import { approve, durationOfBeat, seek, SPEEDS, start, toggle, wake } from "./player";
+import { approve, durationOfBeat, hasControls, seek, SPEEDS, start, toggle, wake } from "./player";
 import { approvedOf } from "./scenes";
 import { wantsLessMotion } from "./motion";
 import { instituteSync } from "./sync";
@@ -233,7 +233,7 @@ export const Institute = feature("institute", {
             chapterError={chapter.error}
             thoughtLog={chapter.thoughtLog}
             isTraceShown={isTraceShown(s.trace, chapter.status, d.activeBeats.length > 0)}
-            hasControls={s.controls || !s.isPlaying}
+            hasControls={hasControls(s, beat)}
             beats={approved && s.isApproved ? d.activeBeats.with(s.beatIndex, approved) : d.activeBeats}
             beatIndex={s.beatIndex}
             atMs={s.atMs}
@@ -245,7 +245,7 @@ export const Institute = feature("institute", {
             onBack={() => a.back()}
             onToggleTrace={() => a.toggleTrace()}
             onRetry={() => a.openChapter({ chapterId: chapter.id })}
-            onPointer={() => { if (s.isPlaying) a.wake(); }}
+            onPointer={() => { if (s.isPlaying || !hasControls(s, beat)) a.wake(); }}
             onToggle={() => a.togglePlay()}
             onApprove={() => a.approve()}
             onRestart={() => a.restart()}

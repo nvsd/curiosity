@@ -27,6 +27,12 @@ export function wake(s: Player, now: number): void {
   s.controlsUntil = now + CONTROLS_MS;
 }
 
+/** The controls are there while the lesson waits, and for a moment after the viewer moves. */
+export function hasControls(s: Player, beat: TheaterBeat | undefined): boolean {
+  if (s.controls || s.isPlaying) return s.controls;
+  return !(beat && s.atMs >= durationOfBeat(beat) && sceneOf(beat.layersJson)?.endsAlone);
+}
+
 /** Shows the controls when a part starts, unless its scene needs them out of the way. */
 function greet(s: Player, beat: TheaterBeat | undefined, now: number): void {
   wake(s, now);

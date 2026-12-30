@@ -2,7 +2,7 @@ import type { Drawing } from "doomed";
 import { test } from "doomed/test";
 import { LESSONS, starterLibrary } from "../../lessons";
 import type { TheaterBeat } from "../components/theater";
-import { approve, seek, toggle } from "../player";
+import { approve, durationOfBeat, hasControls, seek, toggle } from "../player";
 import { approvedOf, askOf, drawScene, holdOf, SCENES, type Setting, shotOf } from "./index";
 import { flow } from "./passage";
 import { placeCues } from "./scene";
@@ -91,4 +91,12 @@ test("The button works while the lesson waits, and the words fit the other recor
   t.equal(words.length, part.words.length);
   seek(player, beat, 0);
   t.equal(player.isApproved, false);
+});
+
+test("The course ends with nothing on the page but the button, until the viewer moves", (t) => {
+  const beat = PARTS.find(({ name }) => name === "remove-laws-and-gates/2")!.beat as unknown as TheaterBeat;
+  const player = { controls: false, controlsUntil: 0, beatIndex: 1, atMs: durationOfBeat(beat), isPlaying: false, isApproved: false };
+  t.equal(hasControls(player, beat), false);
+  t.equal(hasControls({ ...player, controls: true }, beat), true);
+  t.equal(hasControls({ ...player, atMs: 1000 }, beat), true);
 });
