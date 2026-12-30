@@ -1,11 +1,14 @@
 import type { Exhibit } from "../src/exhibit";
 
-export interface Part {
+export type Part = {
   title: string;
   /** What the narrator says, in paragraphs. */
   text: string;
-  exhibit: Exhibit;
-}
+} & (
+  | { exhibit: Exhibit }
+  /** The name of what `src/scenes` draws for this part. */
+  | { scene: string }
+);
 
 /** A lesson that comes with the app. */
 export interface Lesson {

@@ -101,3 +101,34 @@ export function matchPhrase(words: readonly TimedWord[], phrase: string, from = 
   }
   return -1;
 }
+
+/** How many lines a paragraph takes. */
+function linesOf(words: readonly TimedWord[], columns: number): number {
+  let lines = 1;
+  let column = 0;
+  for (const { display } of words) {
+    if (column > 0 && column + display.length > columns) [lines, column] = [lines + 1, 0];
+    column += display.length + 1;
+  }
+  return lines;
+}
+
+/** A new page is there this long before its first word. */
+const TURN_MS = 260;
+
+/** The paragraphs that fit in a height, around what is said now. Long parts turn pages, so nothing is ever cut off. */
+export function pageAt(words: readonly TimedWord[], atMs: number, columns: number, height: number, lineHeight: number, gap: number): TimedWord[] {
+  let page: TimedWord[] = [];
+  let used = 0;
+  for (const paragraph of Map.groupBy(words, (word) => word.paragraph).values()) {
+    const needs = linesOf(paragraph, columns) * lineHeight;
+    if (page.length > 0 && used + gap + needs > height) {
+      if (atMs < paragraph[0]!.start - TURN_MS) return page;
+      page = [];
+      used = 0;
+    }
+    page = page.concat(paragraph);
+    used += needs + (used > 0 ? gap : 0);
+  }
+  return page;
+}

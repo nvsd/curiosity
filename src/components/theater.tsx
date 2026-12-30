@@ -1,11 +1,12 @@
 import { Canvas, clamp, type Drawing, IconButton, Press, Stack, Text } from "doomed";
 import { alarmAt, framesOf, parseExhibit } from "../exhibit";
-import { parseScriptWords } from "../subtitles";
+import { drawScene, sceneOf } from "../scenes";
+import { pageAt, parseScriptWords } from "../subtitles";
 import { Bar } from "./bar";
 import "./icons";
 import { Stage } from "./stage";
 import { Trace } from "./trace";
-import { Transcript } from "./transcript";
+import { measureTranscript, Transcript } from "./transcript";
 
 export interface TheaterBeat {
   id: string;
@@ -111,7 +112,8 @@ export function Theater(props: TheaterProps) {
 
   const { words, durationMs: scriptMs } = parseScriptWords(beat.text, beat.timingsJson);
   const durationMs = Math.max(beat.durationMs, scriptMs);
-  const exhibit = parseExhibit(beat.layersJson);
+  const scene = sceneOf(beat.layersJson);
+  const exhibit = scene ? null : parseExhibit(beat.layersJson);
   const frames = exhibit ? framesOf(exhibit, words) : [];
   const alarm = frames.length > 0 ? alarmAt(frames, atMs) : 0;
   const isOver = atMs >= durationMs;
@@ -135,20 +137,23 @@ export function Theater(props: TheaterProps) {
       height={stageHeight}
     />
   );
+  const { columns, lineHeight, gap, prompt: promptHeight } = measureTranscript(wordsWidth - SIDE * 4, !isNarrow);
+  const shown = scene ? pageAt(words, atMs, columns, roomForLesson - (isNarrow ? stageHeight : 0) - promptHeight, lineHeight, gap) : words;
   const spoken = (
     <Stack key="words" padding={{ x: SIDE * 2 }} width="fill" maxWidth={wordsWidth}>
-      <Transcript words={words} atMs={atMs} isLarge={!isNarrow} prompt={prompt} onPrompt={props.onToggle} />
+      <Transcript words={shown} atMs={atMs} isLarge={!isNarrow} prompt={prompt} onPrompt={props.onToggle} />
     </Stack>
   );
   const trackWidth = width - 2 * SIDE;
   const seek = ({ x }: { x: number }) => props.onSeekRatio(clamp(x / trackWidth, 0, 1));
   const trace = <Trace log={props.thoughtLog} isLive={false} />;
 
-  const lesson = (
+  const front = (
     <Stack
       key="lesson"
       label="Lesson"
       gap="none"
+      minHeight={scene ? roomHeight : undefined}
       height="fill"
       width="fill"
       onHoverMove={(at) => void (at && props.onPointer())}
@@ -200,6 +205,30 @@ export function Theater(props: TheaterProps) {
         )}
       </Stack>
     </Stack>
+  );
+  // A scene can go anywhere in the window, so it is drawn behind the words and the controls.
+  const lesson = scene ? (
+    <Stack key="scene" gap="none" height="fill" width="fill" dock={front}>
+      <Canvas
+        plain
+        label={beat.title}
+        width={width}
+        height={roomHeight}
+        shapes={drawScene(scene, {
+          atMs,
+          durationMs,
+          words,
+          room: { width, height: roomHeight },
+          stage: isNarrow ? { x: 0, y: TOP, width, height: stageHeight } : { x: wordsWidth, y: TOP, width: width - wordsWidth, height: stageHeight },
+          isNarrow,
+          part: { index: beatIndex, count: beats.length },
+          audioUrl: beat.audioUrl,
+          hasControls,
+        })}
+      />
+    </Stack>
+  ) : (
+    front
   );
   if (!isBeside) return lesson;
   return (

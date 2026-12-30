@@ -6,8 +6,10 @@ import { charactersToWordTimings } from "../server/voice";
 import { LESSONS } from "../lessons";
 import { alarmAt, framesOf, parseExhibit, problemsOf } from "./exhibit";
 import { drawExhibit, sharedEnds } from "./exhibit-draw";
-import { matchPhrase, parseScriptWords } from "./subtitles";
+import { matchPhrase, pageAt, parseScriptWords } from "./subtitles";
 import { parseTrace } from "./trace";
+
+const EXHIBITS = LESSONS.flatMap(({ parts }) => parts).flatMap((part) => ("exhibit" in part ? [part] : []));
 
 test("Word alignment maps Gemini Transcribe offsets cleanly", (t) => {
   t.equal(parseOffsetMs("1.2s"), 1200);
@@ -44,6 +46,18 @@ test("The narration keeps its paragraphs, and a phrase is found after the one be
   t.equal(matchPhrase(words, "press it"), 0);
   t.equal(matchPhrase(words, "press it again"), 2);
   t.equal(matchPhrase(words, "press", 3), -1);
+});
+
+test("A long narration turns pages between paragraphs, and shows every word on one of them", (t) => {
+  const { words } = parseScriptWords(Array.from({ length: 9 }, (_, i) => `Paragraph ${i} has a few words that need two lines.`).join("\n\n"));
+  const seen = new Set<number>();
+  for (const word of words) {
+    const page = pageAt(words, word.start, 30, 200, 24, 24);
+    t.equal(page.includes(word), true);
+    t.equal(new Set(page.map(({ paragraph }) => paragraph)).size <= 3, true);
+    for (const { index } of page) seen.add(index);
+  }
+  t.equal(seen.size, words.length);
 });
 
 test("Only the piece of a line that differs changes", (t) => {
@@ -97,7 +111,7 @@ test("Kept pieces of a quote move together onto one line, and the rest goes", (t
 });
 
 test("The screen gets red without a flicker, and is calm again at the end", (t) => {
-  for (const { text, exhibit } of LESSONS.flatMap(({ parts }) => parts)) {
+  for (const { text, exhibit } of EXHIBITS) {
     const { words, durationMs } = parseScriptWords(text);
     const frames = framesOf(exhibit, words);
     const levels = Array.from({ length: Math.ceil(durationMs / 20) + 100 }, (_, i) => alarmAt(frames, i * 20));
@@ -111,7 +125,7 @@ test("The screen gets red without a flicker, and is calm again at the end", (t) 
 });
 
 test("Every part of the lessons that come with the app draws from start to end", (t) => {
-  for (const { text, exhibit } of LESSONS.flatMap(({ parts }) => parts)) {
+  for (const { text, exhibit } of EXHIBITS) {
     const { words, durationMs } = parseScriptWords(text);
     t.equal(problemsOf(exhibit, words), []);
     const frames = framesOf(exhibit, words);

@@ -1,0 +1,101 @@
+--- a/packages/web/src/index.ts
++++ b/packages/web/src/index.ts
+@@ -214,6 +214,8 @@
+   lineJoin: string;
+   font: string;
+   measureText?(text: string): { fontBoundingBoxAscent?: number };
++  clip?(): void;
++  drawImage?(image: unknown, sx: number, sy: number, sw: number, sh: number, x: number, y: number, w: number, h: number): void;
+   textAlign: string;
+   globalAlpha: number;
+   shadowColor: string;
+@@ -907,7 +909,7 @@
+     if (!ctx) return;
+     ctx.save();
+     ctx.scale(targetW / Math.max(1, width), targetH / Math.max(1, height));
+-    paintDrawings(ctx, shapes, look);
++    paintDrawings(ctx, shapes, look, () => (canvas as DomElement).__dmPaint?.());
+     ctx.restore();
+   };
+ }
+@@ -982,7 +984,59 @@
+   return made;
+ }
+ 
+-function paintDrawings(ctx: DomCtx2D, drawings: readonly Drawing[], look: Look): void {
++interface DomPicture {
++  src: string;
++  naturalWidth: number;
++  naturalHeight: number;
++  addEventListener(type: string, handler: () => void): void;
++}
++/** Pictures that canvases draw, and the canvases that wait for them. */
++const pictures = new Map<string, { picture: DomPicture; isReady: boolean; waiting: Set<() => void> }>();
++const MOST_PICTURES = 400;
++
++function pictureOf(src: string, repaint?: () => void): DomPicture | undefined {
++  const doc = (globalThis as unknown as { document?: DomDocument }).document;
++  if (!doc) return undefined;
++  let known = pictures.get(src);
++  if (!known) {
++    if (pictures.size >= MOST_PICTURES) for (const [old, { isReady }] of pictures) if (isReady) { pictures.delete(old); break; }
++    const made = { picture: doc.createElement("img") as unknown as DomPicture, isReady: false, waiting: new Set<() => void>() };
++    made.picture.addEventListener("load", () => {
++      made.isReady = true;
++      const waiting = [...made.waiting];
++      made.waiting.clear();
++      for (const paint of waiting) paint();
++    });
++    made.picture.src = src;
++    pictures.set(src, (known = made));
++  }
++  if (!known.isReady && repaint) known.waiting.add(repaint);
++  return known.isReady ? known.picture : undefined;
++}
++
++function paintPicture(ctx: DomCtx2D, drawing: Extract<Drawing, { image: string }>, repaint?: () => void): void {
++  const { image, x, y, width, height, fit = "cover", radius = 0, alpha } = drawing;
++  const picture = pictureOf(image, repaint);
++  if (!picture || !ctx.drawImage || alpha === 0 || width <= 0 || height <= 0) return;
++  const { naturalWidth: w, naturalHeight: h } = picture;
++  ctx.save();
++  if (alpha !== undefined) ctx.globalAlpha = alpha;
++  if (fit === "contain") {
++    const scale = Math.min(width / w, height / h);
++    ctx.drawImage(picture, 0, 0, w, h, x + (width - w * scale) / 2, y + (height - h * scale) / 2, w * scale, h * scale);
++  } else {
++    if (radius > 0 && ctx.clip) {
++      addRoundRectPath(ctx, x, y, width, height, radius);
++      ctx.clip();
++    }
++    const scale = Math.max(width / w, height / h);
++    const [sw, sh] = [width / scale, height / scale];
++    ctx.drawImage(picture, (w - sw) / 2, (h - sh) / 2, sw, sh, x, y, width, height);
++  }
++  ctx.restore();
++}
++
++function paintDrawings(ctx: DomCtx2D, drawings: readonly Drawing[], look: Look, repaint?: () => void): void {
+   const palette = INKS.map((name) => hex(look.color[name]));
+   for (const drawing of drawings) {
+     if (isPackedBatch(drawing)) {
+@@ -1026,6 +1080,7 @@
+       continue;
+     }
+     if ("image" in drawing) {
++      paintPicture(ctx, drawing, repaint);
+       continue;
+     }
+     if ("box" in drawing || "circle" in drawing) {
+@@ -1198,7 +1253,10 @@
+     ctx.save();
+     ctx.scale(scale, scale);
+     ctx.translate(-border, -border);
+-    paintDrawings(ctx, drawings, look);
++    paintDrawings(ctx, drawings, look, () => {
++      known.drawn = undefined;
++      known.paint?.();
++    });
+     ctx.restore();
+   };
+ }

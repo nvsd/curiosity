@@ -1,13 +1,23 @@
 import { parseScriptWords } from "../src/subtitles";
 import { doingThingsTwice } from "./doing-things-twice";
 import doingThingsTwiceVoice from "./doing-things-twice.voice.json";
+import { dontOverthinkThePrompt } from "./dont-overthink-the-prompt";
+import dontOverthinkThePromptVoice from "./dont-overthink-the-prompt.voice.json";
 import type { Lesson, Voiced } from "./lesson";
 import { startWithTheOutcome } from "./start-with-the-outcome";
 import startWithTheOutcomeVoice from "./start-with-the-outcome.voice.json";
 
 /** The lessons that come with the app, from first to last. */
-export const LESSONS: readonly Lesson[] = [startWithTheOutcome, doingThingsTwice];
-const VOICES: Record<string, Voiced> = { ...startWithTheOutcomeVoice, ...doingThingsTwiceVoice };
+export const LESSONS: readonly Lesson[] = [
+  startWithTheOutcome,
+  dontOverthinkThePrompt,
+  doingThingsTwice,
+];
+const VOICES: Record<string, Voiced> = {
+  ...startWithTheOutcomeVoice,
+  ...dontOverthinkThePromptVoice,
+  ...doingThingsTwiceVoice,
+};
 
 export const partId = (lessonId: string, index: number) => `${lessonId}-ch1-b${index + 1}`;
 
@@ -54,7 +64,7 @@ export function starterLibrary(mediaUrl: string) {
           text: part.text,
           imagePrompt: "",
           imageUrl: "",
-          layersJson: JSON.stringify(part.exhibit),
+          layersJson: JSON.stringify("scene" in part ? { scene: part.scene } : part.exhibit),
           audioUrl: voice ? `${mediaUrl}/${partId(id, order)}.mp3` : "",
           timingsJson: JSON.stringify(voice?.timings ?? []),
           durationMs: voice?.durationMs ?? parseScriptWords(part.text).durationMs,

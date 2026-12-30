@@ -79,6 +79,7 @@ const MIME: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".wav": "audio/wav",
   ".mp3": "audio/mpeg",
+  ".webp": "image/webp",
 };
 
 const server = Bun.serve({
