@@ -5,6 +5,7 @@
   "scripts": {
     "start": "bun run.ts",
     "web": "bun run.ts web",
+    "site": "bun site/build.ts",
     "server": "bun api-server.ts",
     "check": "doomed check",
     "test": "doomed test"
