@@ -3,11 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "api": "bun api-server.ts",
-    "web": "doomed web --serve --port 3100",
-    "start": "doomed start",
+    "start": "bun run.ts",
+    "web": "bun run.ts web",
+    "server": "bun api-server.ts",
     "check": "doomed check",
-    "test": "bun test"
+    "test": "doomed test"
   },
   "dependencies": {
     "@google/genai": "^3.11.0",

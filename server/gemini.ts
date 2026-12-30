@@ -74,6 +74,7 @@ async function streamNeonJson<T>(
   input: string,
   schema: Record<string, unknown>,
   onThought: (thoughtLog: string) => void,
+  signal: AbortSignal,
   onJson?: (jsonText: string) => void,
 ): Promise<T> {
   const stream = await ai.interactions.create({
@@ -105,6 +106,8 @@ async function streamNeonJson<T>(
   };
 
   for await (const event of stream as AsyncIterable<any>) {
+    // Leaving the loop closes the connection.
+    signal.throwIfAborted();
     if (event.event_type === "step.delta" && event.delta) {
       if (event.delta.type === "thought_summary" && event.delta.content?.type === "text" && event.delta.content.text) {
         thoughtLog += event.delta.content.text;
@@ -137,8 +140,9 @@ export async function researchCourseWithNeon(
   query: string,
   onThought: (thoughtLog: string) => void,
   onPlan: (plan: PartialCourse) => void,
+  signal: AbortSignal,
 ): Promise<ResearchedCourse> {
-  return streamNeonJson<ResearchedCourse>(ai, coursePrompt(query), COURSE_SCHEMA, onThought, (json) => onPlan(readPartialCourse(json)));
+  return streamNeonJson<ResearchedCourse>(ai, coursePrompt(query), COURSE_SCHEMA, onThought, signal, (json) => onPlan(readPartialCourse(json)));
 }
 
 export async function researchChapterWithNeon(
@@ -146,11 +150,12 @@ export async function researchChapterWithNeon(
   course: { asked: string; title: string; conceptGlossary: string },
   chapter: { number: number; title: string; summary: string },
   onThought: (thoughtLog: string) => void,
+  signal: AbortSignal,
   /** What was wrong with the last try. */
   problems: readonly string[] = [],
 ): Promise<PlannedChapter> {
   const prompt = chapterPrompt(course, chapter, problems);
-  return streamNeonJson<PlannedChapter>(ai, prompt, CHAPTER_SCHEMA, onThought);
+  return streamNeonJson<PlannedChapter>(ai, prompt, CHAPTER_SCHEMA, onThought, signal);
 }
 
 export async function generateGoogleVoice(

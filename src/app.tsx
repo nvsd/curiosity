@@ -3,7 +3,7 @@ import { Institute } from "./institute";
 import { instituteSync } from "./sync";
 
 export default app({
-  title: "Institute",
+  title: "Curiosity",
   sync: instituteSync,
   dropped: ["institute.showThoughts"],
   features: [Institute],

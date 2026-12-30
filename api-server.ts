@@ -35,14 +35,34 @@ const MEDIA_DIR = join(DIST_DIR, "media");
 const LESSON_MEDIA_DIR = join(import.meta.dir, "lessons", "media");
 mkdirSync(MEDIA_DIR, { recursive: true });
 
-const activeBooks = new Set<string>();
-const activeChapters = new Set<string>();
+/** What is being made now, and how to stop it. */
+const active = new Map<string, AbortController>();
+function work(id: string, run: (signal: AbortSignal) => Promise<void>): void {
+  if (active.has(id)) return;
+  const stop = new AbortController();
+  active.set(id, stop);
+  queueMicrotask(() => {
+    void run(stop.signal).finally(() => {
+      if (active.get(id) === stop) active.delete(id);
+    });
+  });
+}
+function stopWork(id: string): void {
+  active.get(id)?.abort();
+  active.delete(id);
+}
 
 const backend = sqliteSyncBackend(process.env.CURIOSITY_DB || join(DIST_DIR, "curiosity.db"));
 // A library that is older than a lesson gets that lesson too. What people already have stays as it is.
 backend.transaction(() => {
   for (const [name, rows] of Object.entries(starterLibrary(`${BASE_URL}/media`))) {
     for (const row of rows) if (!backend.getRecord(name, row.id)) backend.putRecord(name, row, backend.nextVersion());
+  }
+  // Nothing works on these anymore. Without this, they would look busy forever.
+  for (const name of ["books", "chapters"]) {
+    for (const row of backend.getAllRecords(name) as { id: string; status: string }[]) {
+      if (row.status === "researching" || row.status === "generating") backend.putRecord(name, { ...row, status: "error", progress: "", error: "Curiosity was closed before this was done." }, backend.nextVersion());
+    }
   }
 });
 
@@ -51,25 +71,17 @@ const syncServer = createSyncServer(instituteSync, {
   mutators: {
     requestBook: (tx, input, ctx) => {
       instituteSync.mutators.requestBook.run(tx, input, ctx);
-      if (!activeBooks.has(input.id)) {
-        activeBooks.add(input.id);
-        queueMicrotask(() => {
-          void runCourseResearchPipeline(syncServer, input.id, input.query, BASE_URL).finally(() =>
-            activeBooks.delete(input.id),
-          );
-        });
-      }
+      work(input.id, (signal) => runCourseResearchPipeline(syncServer, input.id, input.query, BASE_URL, signal));
     },
     requestChapter: (tx, input, ctx) => {
       instituteSync.mutators.requestChapter.run(tx, input, ctx);
-      if (!activeChapters.has(input.chapterId)) {
-        activeChapters.add(input.chapterId);
-        queueMicrotask(() => {
-          void runChapterPipeline(syncServer, input.bookId, input.chapterId, BASE_URL).finally(() =>
-            activeChapters.delete(input.chapterId),
-          );
-        });
-      }
+      work(input.chapterId, (signal) => runChapterPipeline(syncServer, input.bookId, input.chapterId, BASE_URL, signal));
+    },
+    stopBook: (tx, input, ctx) => {
+      const chapters = [...tx.chapters.by("byBook", input.id)].map(({ id }) => id);
+      const isGoing = tx.books.get(input.id)?.status !== "ready";
+      instituteSync.mutators.stopBook.run(tx, input, ctx);
+      if (isGoing) for (const id of [input.id, ...chapters]) stopWork(id);
     },
   },
 });
@@ -105,5 +117,5 @@ const server = Bun.serve({
 });
 
 console.log(
-  `Institute API v2 listening at ${server.url} (GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? "loaded" : "missing"}, Voice: ${hasElevenLabsKey() ? "ElevenLabs" : "Google fallback — set ELEVENLABS_API_KEY for ElevenLabs"})`,
+  `Curiosity's server is at ${server.url} (GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? "loaded" : "missing"}, Voice: ${hasElevenLabsKey() ? "ElevenLabs" : "Google fallback — set ELEVENLABS_API_KEY for ElevenLabs"})`,
 );

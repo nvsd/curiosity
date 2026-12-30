@@ -1,12 +1,15 @@
 import { Canvas, clamp, type Drawing, IconButton, Press, Stack, Text } from "doomed";
+import { clock } from "../course";
 import { alarmAt, framesOf, parseExhibit } from "../exhibit";
+import { durationOfBeat, isAlone } from "../player";
 import { buttonOf, drawScene, sceneOf, wordsOf } from "../scenes";
-import { pageAt, parseScriptWords, subtitleAt } from "../subtitles";
-import { Bar } from "./bar";
+import { parseScriptWords, subtitleAt } from "../subtitles";
+import { drawTimeline } from "../timeline";
+import { Pill } from "./drawn";
 import "./icons";
+import { Script } from "./script";
 import { Stage } from "./stage";
-import { Trace } from "./trace";
-import { measureTranscript, Transcript } from "./transcript";
+import { Subtitle } from "./subtitle";
 
 export interface TheaterBeat {
   id: string;
@@ -24,12 +27,10 @@ export interface TheaterBeat {
 }
 
 export interface TheaterProps {
-  chapterTitle: string;
-  chapterStatus: string;
-  chapterProgress: string;
-  chapterError: string;
-  thoughtLog: string;
-  isTraceShown: boolean;
+  title: string;
+  /** What the way back is called. */
+  back: string;
+  color: number;
   /** Off while the lesson plays and nobody moves the pointer. */
   hasControls: boolean;
   beats: readonly TheaterBeat[];
@@ -42,13 +43,11 @@ export interface TheaterProps {
   roomWidth: number;
   roomHeight: number;
   onBack: () => void;
-  onToggleTrace: () => void;
-  onRetry: () => void;
   onToggle: () => void;
   onApprove: () => void;
   onRestart: () => void;
-  onPickBeat: (index: number) => void;
-  onSeekRatio: (ratio: number) => void;
+  /** Goes to a place on the line of the whole lesson, which is this wide. */
+  onSeek: (x: number, width: number) => void;
   onSpeed: () => void;
   onPointer: () => void;
 }
@@ -57,78 +56,30 @@ export interface TheaterProps {
 const TOP = 56;
 const BOTTOM = 80;
 const SIDE = 24;
-const TRACE = 380;
 /** How much of a wide window the words get. */
 const WORDS = 0.42;
 const NARROW = 900;
 /** The screen's color when a lesson goes completely wrong. The words stay readable on it. */
 const ALARM = { color: 0xc01414, alpha: 0.62 } as const;
 
-const timeline = (width: number, ratio: number): Drawing[] => {
-  const x = width * clamp(ratio, 0, 1);
-  return [
-    { box: true, x: 0, y: 8, width, height: 3, radius: 1.5, color: "border" },
-    { box: true, x: 0, y: 8, width: x, height: 3, radius: 1.5, color: "text" },
-    { circle: true, x: clamp(x, 6, width - 6), y: 9.5, radius: 6, color: "text" },
-  ];
-};
-
-/** Before the first part is there, people follow the research for this chapter. */
-function Preparing({ chapterTitle, chapterStatus, chapterProgress, chapterError, thoughtLog, isTraceShown, onBack, onToggleTrace, onRetry }: TheaterProps) {
-  const hasFailed = chapterStatus === "error";
-  return (
-    <Stack gap="none" padding={{ x: "lg", y: "sm" }} height="fill" width="fill">
-      <Bar back="Chapters" isTraceShown={isTraceShown} onBack={onBack} onToggleTrace={onToggleTrace} />
-      <Stack align="center" height="fill" width="fill">
-        <Stack gap="lg" padding={{ y: "lg" }} height="fill" width="fill" maxWidth={640}>
-          <Stack gap="sm" width="fill">
-            <Text size="xl" role="heading">
-              {chapterTitle}
-            </Text>
-            {hasFailed ? (
-              <Text color="danger" role="alert">
-                {chapterError || "This chapter couldn't be made."}
-              </Text>
-            ) : (
-              <Text size="sm" color="accent" role="status">
-                {chapterProgress || "Researching…"}
-              </Text>
-            )}
-            {hasFailed && (
-              <Stack direction="row">
-                <Press label="Try again" color="accent" onPress={onRetry} />
-              </Stack>
-            )}
-          </Stack>
-          {isTraceShown && <Trace log={thoughtLog} isLive={!hasFailed} />}
-        </Stack>
-      </Stack>
-    </Stack>
-  );
-}
-
 /** The lesson: what the narrator says, beside the thing it is about. Everything else is only there when people look for it. */
 export function Theater(props: TheaterProps) {
-  const { beats, beatIndex, atMs, isPlaying, speed, roomWidth, roomHeight, isTraceShown, hasControls } = props;
-  const beat = beats[beatIndex];
-  if (!beat) return <Preparing {...props} />;
-
+  const { beats, beatIndex, atMs, isPlaying, speed, color, roomWidth: width, roomHeight, hasControls } = props;
+  const beat = beats[beatIndex]!;
   const { words, durationMs: scriptMs } = parseScriptWords(beat.text, beat.timingsJson);
   const durationMs = Math.max(beat.durationMs, scriptMs);
+  const lengths = beats.map(durationOfBeat);
   const scene = sceneOf(beat.layersJson);
   const exhibit = scene ? null : parseExhibit(beat.layersJson);
   const frames = exhibit ? framesOf(exhibit, words) : [];
   const alarm = frames.length > 0 ? alarmAt(frames, atMs) : 0;
-  const isOver = atMs >= durationMs;
-  const hasNext = beatIndex < beats.length - 1;
-  const prompt = isOver ? (hasNext ? "Continue" : "Finish") : atMs === 0 && !isPlaying ? "Start" : undefined;
+  const isEnd = atMs >= durationMs && beatIndex === beats.length - 1 && isAlone(beat);
 
-  const isNarrow = roomWidth < NARROW;
-  const isBeside = isTraceShown && !isNarrow;
-  const width = Math.max(280, roomWidth - (isBeside ? TRACE : 0));
+  const isNarrow = width < NARROW;
   const roomForLesson = Math.max(320, roomHeight - TOP - BOTTOM);
   const wordsWidth = isNarrow ? width : Math.round(width * WORDS);
   const stageHeight = isNarrow ? Math.round(roomForLesson * 0.45) : roomForLesson;
+  const wordsHeight = isNarrow ? roomForLesson - stageHeight : roomForLesson;
   const setting = {
     atMs,
     durationMs,
@@ -137,7 +88,7 @@ export function Theater(props: TheaterProps) {
     stage: isNarrow ? { x: 0, y: TOP, width, height: stageHeight } : { x: wordsWidth, y: TOP, width: width - wordsWidth, height: stageHeight },
     isNarrow,
     isStill: props.isStill,
-    part: { index: beatIndex, count: beats.length },
+    part: { index: beatIndex, count: beats.length, lengths, color },
     audioUrl: beat.audioUrl,
     hasControls,
   };
@@ -149,28 +100,22 @@ export function Theater(props: TheaterProps) {
       </Stack>
     </Stack>
   ) : (
-    <Stage
-      key="stage"
-      title={beat.title}
-      exhibit={exhibit}
-      frames={frames}
-      atMs={atMs}
-      width={isNarrow ? width : width - wordsWidth}
-      height={stageHeight}
-    />
+    <Stage key="stage" title={beat.title} exhibit={exhibit} frames={frames} atMs={atMs} width={setting.stage.width} height={stageHeight} />
   );
-  const { columns, lineHeight, gap, prompt: promptHeight } = measureTranscript(wordsWidth - SIDE * 4, !isNarrow);
-  const look = scene && wordsOf(scene, setting);
-  const isSubtitle = look?.isSubtitle ?? false;
-  const shown = isSubtitle ? subtitleAt(words, atMs) : scene ? pageAt(words, atMs, columns, roomForLesson - (isNarrow ? stageHeight : 0) - promptHeight, lineHeight, gap) : words;
-  const spoken = (
-    <Stack key="words" width="fill" maxWidth={isSubtitle ? width : wordsWidth} align={isSubtitle ? "center" : "start"}>
-      <Transcript words={shown} atMs={atMs} isLarge={!isNarrow} prompt={prompt} onPrompt={props.onToggle} side={SIDE * 2} look={look} />
+  const look = scene ? wordsOf(scene, setting) : undefined;
+  const spoken = isEnd ? (
+    <Stack key="end" gap="none" align="start" justify="center" width="fill" maxWidth={wordsWidth} minHeight={wordsHeight} padding={{ x: SIDE * 2 }}>
+      <Pill label="Finish" icon={color} onPress={props.onToggle} />
     </Stack>
+  ) : (
+    <Script key="words" words={words} atMs={atMs} width={wordsWidth} height={wordsHeight} side={isNarrow ? SIDE : SIDE * 2} color={color} isStill={props.isStill} look={look} />
   );
   const trackWidth = width - 2 * SIDE;
-  const seek = ({ x }: { x: number }) => props.onSeekRatio(clamp(x / trackWidth, 0, 1));
-  const trace = <Trace log={props.thoughtLog} isLive={false} />;
+  const line: Drawing[] = [];
+  drawTimeline(line, { lengths, index: beatIndex, ratio: atMs / durationMs, color }, { x: 0, y: 12, width: trackWidth }, { height: hasControls ? 6 : 4 });
+  const seek = ({ x }: { x: number }) => props.onSeek(x, trackWidth);
+  const before = lengths.slice(0, beatIndex).reduce((sum, length) => sum + length, 0);
+  const time = `${clock(before + atMs)} / ${clock(lengths.reduce((sum, length) => sum + length, 0))}`;
 
   const front = (
     <Stack
@@ -183,78 +128,61 @@ export function Theater(props: TheaterProps) {
       onHoverMove={(at) => void (at && props.onPointer())}
       backdrop={(size) => (alarm > 0 ? [{ box: true, x: 0, y: 0, width: size.width, height: size.height, color: ALARM.color, alpha: ALARM.alpha * alarm }] : [])}
     >
-      <Stack direction="row" align="center" minHeight={TOP} padding={{ x: SIDE }} width="fill">
+      <Stack direction="row" gap="sm" align="center" minHeight={TOP} padding={{ x: SIDE - 8 }} width="fill">
         {hasControls && (
-          <Bar back="Chapters" title={props.chapterTitle} isTraceShown={isTraceShown} onBack={props.onBack} onToggleTrace={props.onToggleTrace}>
-            {!beat.audioUrl && beat.status === "voicing" && (
-              <Text size="sm" color="muted" role="status">
-                Voice is on its way
-              </Text>
-            )}
-          </Bar>
+          <Press key="back" label={props.back} variant="ghost" compact onPress={props.onBack}>
+            <Text color="muted">{`‹ ${props.back}`}</Text>
+          </Press>
         )}
-      </Stack>
-      {isTraceShown && isNarrow ? (
-        <Stack height="fill" width="fill" padding={{ x: SIDE }}>
-          {trace}
-        </Stack>
-      ) : isSubtitle ? (
-        <Stack gap="none" justify="end" height="fill" width="fill">
-          {spoken}
-        </Stack>
-      ) : (
-        <Stack direction={isNarrow ? "column" : "row"} gap="none" align="center" height="fill" width="fill">
-          {isNarrow ? [stage, spoken] : [spoken, stage]}
-        </Stack>
-      )}
-      <Stack direction="row" align="start" minHeight={BOTTOM} padding={{ x: SIDE }} width="fill">
         {hasControls && (
-          <Stack gap="xs" width="fill">
-            <Canvas plain label="Timeline" width={trackWidth} height={20} shapes={timeline(trackWidth, atMs / durationMs)} onStart={seek} onMove={seek} />
-            <Stack direction="row" spread align="center" width="fill">
-              <Stack direction="row" gap="xs" align="center">
-                <IconButton icon={isPlaying ? "pause" : "play"} label={isPlaying ? "Pause" : "Play"} onPress={props.onToggle} />
-                <IconButton icon="restart" label="Restart this part" onPress={props.onRestart} />
-              </Stack>
-              <Stack direction="row" gap="xs" align="center">
-                {beats.map((b, i) => (
-                  <Press key={b.id} label={`Part ${i + 1}: ${b.title}`} variant="ghost" compact selected={i === beatIndex} onPress={() => props.onPickBeat(i)}>
-                    <Text size="sm" color={i === beatIndex ? "text" : b.done ? "success" : "muted"}>
-                      {String(i + 1)}
-                    </Text>
-                  </Press>
-                ))}
-                <Press label={`Speed: ${speed}x`} variant="ghost" compact onPress={props.onSpeed}>
-                  <Text size="sm" color="muted">{`${speed}×`}</Text>
-                </Press>
-              </Stack>
-            </Stack>
+          <Stack key="title" width="fill">
+            <Text role="heading" size="md" truncate>
+              {props.title}
+            </Text>
           </Stack>
         )}
       </Stack>
-    </Stack>
-  );
-  // A scene can go anywhere in the window, so it is drawn behind the words and the controls.
-  const lesson = scene ? (
-    <Stack key="scene" gap="none" height="fill" width="fill" dock={front}>
-      <Canvas
-        plain
-        label={beat.title}
-        width={width}
-        height={roomHeight}
-        shapes={drawScene(scene, setting)}
-      />
-    </Stack>
-  ) : (
-    front
-  );
-  if (!isBeside) return lesson;
-  return (
-    <Stack direction="row" gap="none" height="fill" width="fill">
-      {lesson}
-      <Stack key="trace" height="fill" width="fill" maxWidth={TRACE} padding={{ x: SIDE, y: "md" }}>
-        {trace}
+      {look?.isSubtitle ? (
+        <Stack gap="none" justify="end" align="center" height="fill" width="fill">
+          <Subtitle words={subtitleAt(words, atMs)} atMs={atMs} />
+        </Stack>
+      ) : (
+        <Stack direction={isNarrow ? "column" : "row"} gap="none" align={isNarrow ? "start" : "center"} height="fill" width="fill">
+          {isNarrow ? [stage, spoken] : [spoken, stage]}
+        </Stack>
+      )}
+      <Stack gap="none" minHeight={BOTTOM} padding={{ x: SIDE }} width="fill">
+        <Stack key="buttons" direction="row" spread align="center" minHeight={36} width="fill">
+          {hasControls && (
+            <Stack key="left" direction="row" gap="xs" align="center">
+              <IconButton icon={isPlaying ? "pause" : "play"} label={isPlaying ? "Pause" : "Play"} onPress={props.onToggle} />
+              <IconButton icon="restart" label="Restart" onPress={props.onRestart} />
+              <Text size="sm" color="muted">
+                {time}
+              </Text>
+            </Stack>
+          )}
+          {hasControls && (
+            <Press key="speed" label={`Speed: ${speed}x`} variant="ghost" compact onPress={props.onSpeed}>
+              <Text size="sm" color="muted">{`${speed}×`}</Text>
+            </Press>
+          )}
+        </Stack>
+        <Stack key="line" padding={{ top: "xs" }}>
+          {hasControls ? (
+            <Canvas key="timeline" plain label="Timeline" width={trackWidth} height={24} shapes={line} onStart={seek} onMove={seek} />
+          ) : (
+            <Canvas key="progress" plain label="" width={trackWidth} height={24} shapes={scene ? [] : line} />
+          )}
+        </Stack>
       </Stack>
+    </Stack>
+  );
+  if (!scene) return front;
+  // A scene can go anywhere in the window, so it is drawn behind the words and the controls.
+  return (
+    <Stack key="scene" gap="none" height="fill" width="fill" dock={front}>
+      <Canvas plain label={beat.title} width={width} height={roomHeight} shapes={drawScene(scene, setting)} />
     </Stack>
   );
 }

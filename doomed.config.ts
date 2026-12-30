@@ -2,7 +2,7 @@ import { defineConfig } from "doomed";
 
 export default defineConfig({
   id: "dev.institute.app",
-  name: "Institute",
+  name: "Curiosity",
   version: "0.3.0",
   entry: "src/app.tsx",
   server: "http://localhost:4200",
@@ -10,6 +10,11 @@ export default defineConfig({
   design: {
     theme: "dark",
     page: 0,
+    // Made by fonts/build.py. The letter spacing is in the files.
+    fonts: {
+      sans: { regular: "fonts/sans-regular.ttf", medium: "fonts/sans-medium.ttf", bold: "fonts/sans-bold.ttf" },
+      mono: { regular: "fonts/mono-regular.ttf", medium: "fonts/mono-medium.ttf", bold: "fonts/mono-bold.ttf" },
+    },
     text: { xs: 12, sm: 14, md: 16, lg: 20, xl: 28 },
     radius: { sm: 6, md: 8, lg: 12 },
     color: {
@@ -20,8 +25,8 @@ export default defineConfig({
       control: { light: 0xeaeae4, dark: 0x22262d },
       border: { light: 0xc8c8bf, dark: 0x2d323b },
       borderStrong: { light: 0xaaaaa0, dark: 0x424854 },
-      text: { light: 0x17181b, dark: 0xf2f2ed },
-      muted: { light: 0x555860, dark: 0x9499a3 },
+      text: { light: 0x17181b, dark: 0xf3f2ec },
+      muted: { light: 0x555860, dark: 0x92969f },
       accent: { light: 0xc93a10, dark: 0xcf3d12 },
       info: { light: 0x1d68b8, dark: 0x68b5f6 },
       success: { light: 0x05885b, dark: 0x34d399 },

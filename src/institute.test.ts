@@ -3,10 +3,13 @@ import { alignScriptTimings, parseOffsetMs } from "../server/align";
 import { readPartialCourse } from "../server/partial";
 import { chapterPrompt, coursePrompt } from "../server/teach";
 import { charactersToWordTimings } from "../server/voice";
-import { LESSONS } from "../lessons";
+import { LESSONS, starterLibrary } from "../lessons";
+import { COURSE } from "./course";
+import { placeOn, segmentsOf } from "./timeline";
+import { fitTitle, setBlock, typeset, widthOf } from "./type";
 import { alarmAt, framesOf, parseExhibit, problemsOf } from "./exhibit";
 import { drawExhibit, sharedEnds } from "./exhibit-draw";
-import { matchPhrase, pageAt, parseScriptWords } from "./subtitles";
+import { matchPhrase, parseScriptWords, placeWords } from "./subtitles";
 import { parseTrace } from "./trace";
 
 const EXHIBITS = LESSONS.flatMap(({ parts }) => parts).flatMap((part) => ("exhibit" in part ? [part] : []));
@@ -48,16 +51,35 @@ test("The narration keeps its paragraphs, and a phrase is found after the one be
   t.equal(matchPhrase(words, "press", 3), -1);
 });
 
-test("A long narration turns pages between paragraphs, and shows every word on one of them", (t) => {
-  const { words } = parseScriptWords(Array.from({ length: 9 }, (_, i) => `Paragraph ${i} has a few words that need two lines.`).join("\n\n"));
-  const seen = new Set<number>();
-  for (const word of words) {
-    const page = pageAt(words, word.start, 30, 200, 24, 24);
-    t.equal(page.includes(word), true);
-    t.equal(new Set(page.map(({ paragraph }) => paragraph)).size <= 3, true);
-    for (const { index } of page) seen.add(index);
+test("The transcript keeps every word, in order, on lines that fit", (t) => {
+  const { words } = parseScriptWords("Paragraph one has a few words that need more than two lines, extraordinarily.");
+  const placed = placeWords(words, 24);
+  t.equal(placed.map(({ word }) => word.index), words.map(({ index }) => index));
+  t.equal(placed.every(({ word, column }) => column + word.display.length <= 24), true);
+  t.equal(placed.at(-1)!.line > 1, true);
+});
+
+test("Titles fit, keep their words, and don't leave one alone", (t) => {
+  for (const { title } of LESSONS) for (const [size, width, height] of [[146, 1190, 420], [57, 350, 300], [52, 280, 200]] as const) {
+    const block = fitTitle(title, size, width, height);
+    t.equal(block.lines.join(" "), typeset(title));
+    t.equal([block.height <= height, block.lines.every((line) => widthOf(line, "title", block.size) <= width + 0.01)], [true, true]);
   }
-  t.equal(seen.size, words.length);
+  t.equal(setBlock("Donaudampfschifffahrtsgesellschaft", "title", 80, 300).lines.length > 1, true);
+  t.equal(setBlock("パンはなぜ膨らむのか", "title", 80, 200).lines.join(""), "パンはなぜ膨らむのか");
+});
+
+test("A place on the line is in the part that is drawn there", (t) => {
+  const lengths = [30000, 10000, 60000];
+  segmentsOf(lengths, 1000).forEach(({ x, width }, index) => {
+    t.equal(placeOn(lengths, 1000, x).index, index);
+    t.equal(Math.round(placeOn(lengths, 1000, x + width / 2).ratio * 100), 50);
+  });
+  t.equal(placeOn(lengths, 1000, 5000), { index: 2, ratio: 1 });
+});
+
+test("The course is the first ten lessons, in their order", (t) => {
+  t.equal(LESSONS.slice(0, 10).map(({ id }) => id), [...COURSE]);
 });
 
 test("Only the piece of a line that differs changes", (t) => {
@@ -159,8 +181,8 @@ test("The research log splits into thoughts and searches", (t) => {
 
 /** Starts a course, and gives it what the server found out so far. */
 function research(t: AppTest, change: Record<string, unknown>) {
-  t.type("Type or paste anything", "How Brands Grow");
-  t.press("Start");
+  t.type("What do you want to learn?", "How Brands Grow");
+  t.press("Make it");
   t.server = { ...t.server, books: t.server.books!.map((book) => ({ ...book, ...change })) };
   t.pull();
   return t.server.books![0]!.id as string;
@@ -180,8 +202,8 @@ const chapter = (bookId: string, number: number, status: string) => ({
 
 test("People can paste a whole page, and all of it is what they want to learn", (t) => {
   const page = `${"How we ship things here. ".repeat(20)}The end.`;
-  t.type("Type or paste anything", page);
-  t.press("Start");
+  t.type("What do you want to learn?", page);
+  t.press("Make it");
   const [asked] = t.server.books!;
   t.equal(asked!.query, page);
   t.equal(String(asked!.title).length <= 81, true);
@@ -204,7 +226,7 @@ test("Research shows next to the plan while it runs, and goes away when the plan
   t.sees("Finding the source");
   t.shortcut("t");
   t.shortcut("escape");
-  t.press("How Brands Grow, Researching…");
+  t.press("How Brands Grow, Researching");
   t.sees("Finding the source");
 
   t.server = { ...t.server, books: t.server.books!.map((book) => ({ ...book, status: "ready" })) };
@@ -214,12 +236,34 @@ test("Research shows next to the plan while it runs, and goes away when the plan
   t.sees("Finding the source");
 });
 
-test("A lesson that plays is only the words and the exhibit", (t) => {
-  const id = research(t, { status: "ready" });
-  const beats = [1, 2].map((order) => ({
-    id: `${id}-b${order}`,
-    chapterId: `${id}-ch1`,
-    bookId: id,
+test("Stop ends the research, and what people typed is there again", (t) => {
+  const id = research(t, {});
+  t.server = { ...t.server, chapters: [chapter(id, 1, "outlined")] };
+  t.pull();
+  t.press("Stop");
+  t.equal([t.server.books!.length, t.server.chapters!.length], [0, 0]);
+  t.sees("Learn something else");
+  t.sees("How Brands Grow");
+  t.press("Make it");
+  t.equal(t.server.books!.length, 1);
+});
+
+test("Something that failed can be tried again, or taken away", (t) => {
+  research(t, { status: "error", error: "The model is asleep." });
+  t.sees("The model is asleep.");
+  t.press("Try again");
+  t.equal(t.server.books![0]!.status, "researching");
+  t.pull();
+  t.seesNo("The model is asleep.");
+  t.press("Stop");
+  t.equal(t.server.books!.length, 0);
+});
+
+const beatsFor = (chapterId: string, bookId: string, change = {}) =>
+  [1, 2].map((order) => ({
+    id: `${chapterId}-b${order}`,
+    chapterId,
+    bookId,
     order,
     title: `Beat ${order}`,
     text: "Growth isn't a loyalty game. It's a reach game, and it always was.",
@@ -231,15 +275,20 @@ test("A lesson that plays is only the words and the exhibit", (t) => {
     durationMs: 6000,
     status: "ready",
     done: false,
+    ...change,
   }));
-  t.server = { ...t.server, chapters: [chapter(id, 1, "ready")], beats };
+
+test("A lesson that plays is only the words and the exhibit, and its parts follow each other", (t) => {
+  const id = research(t, { status: "ready" });
+  t.server = { ...t.server, chapters: [chapter(id, 1, "ready"), chapter(id, 2, "ready")], beats: [...beatsFor(`${id}-ch1`, id), ...beatsFor(`${id}-ch2`, id)] };
   t.pull();
-  t.press("Chapter 1: Chapter title 1, 0 of 2 done");
-  t.sees("Show research");
   t.press("Start");
-  t.sees("Growth isn't");
+  // The color comes up, says what this is, and goes on by itself.
+  t.sees("Skip");
   t.wait(3);
-  t.seesNo("Show research");
+  t.seesNo("Skip");
+  t.sees("Growth isn't");
+  t.wait(2);
   t.seesNo("Timeline");
   t.seesNo("Speed");
   t.sees("reach game");
@@ -251,10 +300,61 @@ test("A lesson that plays is only the words and the exhibit", (t) => {
 
   t.shortcut("space");
   t.sees("Timeline");
+  t.wait(8);
+  t.sees("Growth isn't");
   t.shortcut("space");
-  t.wait(6);
-  t.press("Continue");
-  t.wait(7);
+  t.wait(13);
+  // The next chapter waits for people.
+  t.sees("Chapter title 2");
+  t.sees("Play, 0:12");
+  t.wait(5);
+  t.press("All lessons");
+  t.press("How Brands Grow, 2 chapters");
+  t.press("Chapter 1: Chapter title 1, Done");
+  t.shortcut("space");
+  t.wait(1);
+  t.sees("Growth isn't");
+  t.shortcut("escape");
+  t.sees("Chapter title 2, 0:12");
+});
+
+test("A chapter that isn't there yet is made when people open it", (t) => {
+  const id = research(t, { status: "ready" });
+  t.server = { ...t.server, chapters: [chapter(id, 1, "outlined")] };
+  t.pull();
+  t.press("Start");
+  t.equal(t.server.chapters![0]!.status, "researching");
+  t.sees("Planning the parts", "Research");
+  t.server = { ...t.server, chapters: [chapter(id, 1, "ready")], beats: beatsFor(`${id}-ch1`, id) };
+  t.pull();
+  t.press("Start");
+  t.wait(3);
+  t.sees("Growth isn't");
+});
+
+test("The course goes from lesson to lesson, and ends", (t) => {
+  const library = starterLibrary("/media");
+  t.server = library as unknown as typeof t.server;
+  t.pull();
+  t.sees("10 lessons, 12 minutes");
+  t.press("Start, 1:05");
+  t.wait(75);
+  t.sees("All lessons");
+  t.press("All lessons");
+  t.sees("1 of 10 done");
+  t.press("Doing Things Twice, 3:07");
+  t.shortcut("escape");
+
+  // Everything but the last lesson is done.
+  t.server = { ...t.server, beats: t.server.beats!.map((beat) => ({ ...beat, done: beat.bookId !== COURSE[9] })) };
+  t.pull();
+  t.press(/Continue, \d+:\d+/.exec(t.screen())![0]);
+  t.wait(150);
   t.press("Finish");
-  t.sees("2 of 2 done");
+  t.wait(2);
+  t.sees("Hooray.");
+  t.press("Finish");
+  t.wait(1);
+  t.sees("10 of 10 done");
+  t.press("Play them again");
 });
