@@ -179,10 +179,17 @@ test("The research log splits into thoughts and searches", (t) => {
   ]);
 });
 
+/** The home page has only the course. Making something else has no button there now, but it still has to work. */
+function ask(t: AppTest, query: string) {
+  t.do("institute.setQuery", { value: query });
+  t.do("institute.generateBook");
+  t.flushSync();
+}
+const open = (t: AppTest, bookId: string) => t.do("institute.openBook", { bookId, isTop: false });
+
 /** Starts a course, and gives it what the server found out so far. */
 function research(t: AppTest, change: Record<string, unknown>) {
-  t.type("What do you want to learn?", "How Brands Grow");
-  t.press("Make it");
+  ask(t, "How Brands Grow");
   t.server = { ...t.server, books: t.server.books!.map((book) => ({ ...book, ...change })) };
   t.pull();
   return t.server.books![0]!.id as string;
@@ -202,8 +209,7 @@ const chapter = (bookId: string, number: number, status: string) => ({
 
 test("People can paste a whole page, and all of it is what they want to learn", (t) => {
   const page = `${"How we ship things here. ".repeat(20)}The end.`;
-  t.type("What do you want to learn?", page);
-  t.press("Make it");
+  ask(t, page);
   const [asked] = t.server.books!;
   t.equal(asked!.query, page);
   t.equal(String(asked!.title).length <= 81, true);
@@ -226,7 +232,7 @@ test("Research shows next to the plan while it runs, and goes away when the plan
   t.sees("Finding the source");
   t.shortcut("t");
   t.shortcut("escape");
-  t.press("How Brands Grow, Researching");
+  open(t, id);
   t.sees("Finding the source");
 
   t.server = { ...t.server, books: t.server.books!.map((book) => ({ ...book, status: "ready" })) };
@@ -242,9 +248,9 @@ test("Stop ends the research, and what people typed is there again", (t) => {
   t.pull();
   t.press("Stop");
   t.equal([t.server.books!.length, t.server.chapters!.length], [0, 0]);
-  t.sees("Learn something else");
-  t.sees("How Brands Grow");
-  t.press("Make it");
+  t.do("institute.generateBook");
+  t.flushSync();
+  t.equal(t.server.books![0]!.query, "How Brands Grow");
   t.equal(t.server.books!.length, 1);
 });
 
@@ -309,7 +315,7 @@ test("A lesson that plays is only the words and the exhibit, and its parts follo
   t.sees("Play, 0:12");
   t.wait(5);
   t.press("All lessons");
-  t.press("How Brands Grow, 2 chapters");
+  open(t, id);
   t.press("Chapter 1: Chapter title 1, Done");
   t.shortcut("space");
   t.wait(1);
@@ -342,8 +348,8 @@ test("The course goes from lesson to lesson, and ends", (t) => {
   t.sees("All lessons");
   t.press("All lessons");
   t.sees("1 of 10 done");
-  t.press("Doing Things Twice, 3:07");
-  t.shortcut("escape");
+  t.seesNo("Doing Things Twice");
+  t.seesNo("Learn something else");
 
   // Everything but the last lesson is done.
   t.server = { ...t.server, beats: t.server.beats!.map((beat) => ({ ...beat, done: beat.bookId !== COURSE[9] })) };

@@ -1,6 +1,6 @@
 import { choice, clamp, feature, flag, number, optional, record, text } from "doomed";
 import { isMoving, showCard, tickCard } from "./card";
-import { ASK, Home, type HomeCourse } from "./components/home";
+import { Home, type HomeCourse } from "./components/home";
 import { Making, PlanOf } from "./components/pages";
 import type { CourseChapterItem } from "./components/plan";
 import { Shell } from "./components/shell";
@@ -74,7 +74,7 @@ export const Institute = feature("institute", {
     },
     /** Ends the research and takes it away. What people typed is there again, so that they can change it. */
     stopBook: {
-      run: (s, _input, { mutate, db, ui }) => {
+      run: (s, _input, { mutate, db }) => {
         const book = s.activeBookId ? db.books.get(s.activeBookId) : undefined;
         if (!book || book.status === "ready") return;
         s.query = book.query;
@@ -83,7 +83,6 @@ export const Institute = feature("institute", {
         s.isPlaying = false;
         s.atMs = 0;
         mutate.stopBook({ id: book.id });
-        ui.focus(ASK);
       },
     },
     /** Something that is only one chapter plays at once. For everything else, people see the plan first. */
@@ -259,12 +258,9 @@ export const Institute = feature("institute", {
     ) : (
       <Home
         key="home"
-        query={s.query}
         courses={d.books}
         room={s.room}
         lit={{ id: s.litId, far: s.litFar }}
-        onQuery={(value) => a.setQuery({ value })}
-        onGenerate={() => a.generateBook()}
         onOpen={(bookId, isTop) => a.openBook({ bookId, isTop })}
         onLight={(id) => a.light({ id })}
         onShortcuts={() => a.showShortcuts({ isOpen: true })}

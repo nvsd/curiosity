@@ -13,6 +13,8 @@ const run = (...command: string[]) => Bun.spawn(command, { cwd: import.meta.dir,
 const server = (await isUp()) ? undefined : run("bun", "api-server.ts");
 const stop = () => server?.kill();
 process.on("exit", stop);
+let app: Bun.Subprocess | undefined;
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => (app ? app.kill() : process.exit(1)));
 for (let tries = 0; server && !(await isUp()); tries++) {
   if (server.exitCode !== null || tries > 150) {
     console.error("The server didn't start. What it says is above.");
@@ -22,7 +24,6 @@ for (let tries = 0; server && !(await isUp()); tries++) {
 }
 
 const doomed = "node_modules/doomed/bin/doomed.ts";
-const app = isWeb ? run("bun", doomed, "web", "--serve", "--port", "3100") : run("bun", doomed, "start");
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => app.kill());
+app = isWeb ? run("bun", doomed, "web", "--serve", "--port", "3100") : run("bun", doomed, "start");
 process.exitCode = await app.exited;
 stop();

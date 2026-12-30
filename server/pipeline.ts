@@ -12,9 +12,11 @@ import {
   type ResearchedChapter,
   researchChapterWithNeon,
 } from "./gemini";
+import { keysReady } from "./keys";
 import { synthesizeVoice } from "./voice";
 
 const MEDIA_DIR = join(import.meta.dir, "..", "dist", "media");
+const WAITING = "Waiting for your keys. Unlock 1Password and approve the request.";
 let serverMutationSeq = 1;
 /** New for each start. The database remembers how far each client counted, and drops what it counted before. */
 const PIPELINE_CLIENT = `gemini-pipeline-${crypto.randomUUID()}`;
@@ -88,6 +90,8 @@ export async function runCourseResearchPipeline(
   };
 
   try {
+    await keysReady(signal, () => commitCourse("researching", WAITING));
+    commitCourse("researching", "Researching");
     const ai = createGeminiClient();
     const researched = await researchCourseWithNeon(
       ai,
@@ -148,18 +152,21 @@ export async function runChapterPipeline(
   let thoughtLog = "";
 
   try {
+    const commitResearching = (progress: string) =>
+      commit(syncServer, "upsertChapter", {
+        id: chapterId,
+        bookId,
+        number: Number(chapter.number) || 1,
+        title: String(chapter.title),
+        summary,
+        thoughtLog,
+        status: "researching",
+        progress,
+        error: "",
+      });
+    await keysReady(signal, () => commitResearching(WAITING));
+    commitResearching("Researching");
     const ai = createGeminiClient();
-    commit(syncServer, "upsertChapter", {
-      id: chapterId,
-      bookId,
-      number: Number(chapter.number) || 1,
-      title: String(chapter.title),
-      summary,
-      thoughtLog: "",
-      status: "researching",
-      progress: "Researching",
-      error: "",
-    });
 
     const research = (problems: readonly string[]) =>
       researchChapterWithNeon(
@@ -172,17 +179,7 @@ export async function runChapterPipeline(
         { number: Number(chapter.number) || 1, title: String(chapter.title), summary },
         (thoughts) => {
           thoughtLog = thoughts;
-          commit(syncServer, "upsertChapter", {
-            id: chapterId,
-            bookId,
-            number: Number(chapter.number) || 1,
-            title: String(chapter.title),
-            summary,
-            thoughtLog,
-            status: "researching",
-            progress: "Researching",
-            error: "",
-          });
+          commitResearching("Researching");
         },
         signal,
         problems,
@@ -238,8 +235,9 @@ export async function runChapterPipeline(
       error: "",
     });
 
-    // Synthesize Google Voice + Transcribe word alignment in parallel across beats
+    // Voice every part and time its words, all at once
     let completed = 0;
+    let failure: Error | undefined;
     const voiceName = String(book.voice || "Kore");
 
     await Promise.all(
@@ -248,24 +246,20 @@ export async function runChapterPipeline(
           .words.map((w) => w.spoken)
           .join(" ");
 
-        let audioUrl = "";
-        let timingsJson = "[]";
-        let durationMs = b.durationMs;
+        const speak = () => synthesizeVoice(ai, spokenText, voiceName);
+        // A busy voice service often works a moment later. A second failure fails the chapter, so nobody gets a silent one.
+        const voice = await speak()
+          .catch(() => Bun.sleep(3000).then(() => (signal.aborted || failure ? undefined : speak())))
+          .catch((err: unknown) => {
+            console.error(`No voice for "${b.title}":`, err);
+            failure ??= err instanceof Error ? err : new Error(String(err));
+            return undefined;
+          });
+        if (!voice || failure || signal.aborted) return;
 
-        try {
-          const voice = await synthesizeVoice(ai, spokenText, voiceName);
-          const fileName = `${b.id}${voice.ext}`;
-          writeFileSync(join(MEDIA_DIR, fileName), voice.bytes);
-          audioUrl = `${baseUrl}/media/${fileName}`;
-
-          const aligned = alignScriptTimings(b.text, voice.words, voice.durationMs);
-          timingsJson = JSON.stringify(aligned.timings);
-          durationMs = aligned.durationMs;
-        } catch {
-          // Keep estimated word timings if TTS fails
-        }
-
-        if (signal.aborted) return;
+        const fileName = `${b.id}${voice.ext}`;
+        writeFileSync(join(MEDIA_DIR, fileName), voice.bytes);
+        const aligned = alignScriptTimings(b.text, voice.words, voice.durationMs);
         completed++;
         commit(syncServer, "upsertBeat", {
           id: b.id,
@@ -277,9 +271,9 @@ export async function runChapterPipeline(
           imagePrompt: "",
           imageUrl: "",
           layersJson: b.exhibitJson,
-          audioUrl,
-          timingsJson,
-          durationMs,
+          audioUrl: `${baseUrl}/media/${fileName}`,
+          timingsJson: JSON.stringify(aligned.timings),
+          durationMs: aligned.durationMs,
           status: "ready",
         });
 
@@ -296,6 +290,7 @@ export async function runChapterPipeline(
         });
       }),
     );
+    if (failure) throw failure;
   } catch (err) {
     if (signal.aborted) return;
     const message = err instanceof Error ? err.message : String(err);

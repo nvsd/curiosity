@@ -5,7 +5,6 @@ const KEYS = [
   ["Back or forward", "← →"],
   ["Other part", "↑ ↓"],
   ["Start this part again", "R"],
-  ["Show the research", "T"],
   ["Go back", "Esc"],
 ] as const;
 
