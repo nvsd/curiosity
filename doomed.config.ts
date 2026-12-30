@@ -8,6 +8,8 @@ export default defineConfig({
   server: "http://localhost:4200",
   window: { width: 1200, height: 820, chromeless: true },
   design: {
+    // The one field has a flat line under it, so its corners are square.
+    controls: { input: { radius: 0 } },
     theme: "dark",
     page: 0,
     // Made by fonts/build.py. The letter spacing is in the files.

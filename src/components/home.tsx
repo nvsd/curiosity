@@ -115,7 +115,7 @@ export function Home({ query, courses, room, lit, onQuery, onGenerate, onOpen, o
         <Stack gap="lg" width="fill" padding={{ x: side, top: Math.round(Math.min(150, Math.max(80, room.height * 0.13))), bottom: 56 }}>
           <Title text="Learn something else" size={Math.min(92, Math.max(40, room.width * 0.06))} width={room.width - 2 * side} />
           <Stack direction={isNarrow ? "column" : "row"} gap="md" align={isNarrow ? "start" : "center"} width="fill">
-            <Stack width="fill" padding={{ y: 10 }} backdrop={(size) => [{ box: true, x: 0, y: size.height - 3, width: size.width, height: 3, color: PAPER }]}>
+            <Stack width="fill" backdrop={(size) => [{ box: true, x: 0, y: size.height - 2, width: size.width, height: 2, color: PAPER }]}>
               <Input variant="plain" label={ASK} placeholder="Why bread rises" value={query} width="fill" onChange={onQuery} onSubmit={onGenerate} />
             </Stack>
             <Pill label="Make it" disabled={query.trim().length === 0} onPress={onGenerate} />
