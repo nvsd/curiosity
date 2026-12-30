@@ -1,6 +1,6 @@
 import { clamp } from "doomed";
 import { INK } from "../exhibit-ink";
-import type { Look, Pen } from "./pen";
+import { type Look, PANEL, type Pen } from "./pen";
 
 /** A number from 0 to 1 that looks random, and is always the same for the same place. */
 export function chance(a: number, b = 0): number {
@@ -42,7 +42,7 @@ export function playSign(pen: Pen, x: number, y: number, size: number, isPlaying
 export function player(pen: Pen, { y, width, open = 1, ratio, isPlaying, press = 1 }: { y: number; width: number; open?: number; ratio: number; isPlaying: boolean; press?: number }) {
   const half = (width / 2) * open;
   if (open > 0.01) {
-    pen.box({ x: -half, y: y - 17, width: half * 2, height: 34 }, { color: 0x0e1013, radius: 8, border: INK.idle, borderWidth: 1, alpha: open });
+    pen.box({ x: -half, y: y - 17, width: half * 2, height: 34 }, { color: PANEL, radius: 8, border: INK.idle, borderWidth: 1, alpha: open });
   }
   const from = -width / 2 + 46;
   const length = width - 66;

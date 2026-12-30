@@ -3,6 +3,10 @@ import { INK, type Size, SIZES } from "../exhibit-ink";
 
 /** The color of the page, for things that hide what is behind them. */
 export const PAGE = 0x050506;
+/** Cards and windows on the page, their edges, and buttons on them. */
+export const PANEL = 0x0e1013;
+export const EDGE = 0x596070;
+export const BUTTON = 0x22262d;
 
 export interface Look {
   color?: number;

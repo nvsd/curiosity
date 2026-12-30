@@ -1,7 +1,7 @@
 import { clamp, lerp } from "doomed";
 import { INK } from "../exhibit-ink";
 import { flow, passage } from "./passage";
-import type { Pen } from "./pen";
+import { BUTTON, PANEL, type Pen } from "./pen";
 import { point, pressAt } from "./pointer";
 import { chance, cursor, dashes, player } from "./props";
 import { during, type Scene, scene } from "./scene";
@@ -139,7 +139,7 @@ const thePart = scene(
       const compared = during(s, t.practice, t.had - 620);
       const isTight = height > 250;
       const note = all.part(0, isTight ? 128 : height / 2 + 34, { alpha: compared });
-      if (isTight) note.box({ x: -200, y: -22, width: 400, height: 72 }, { color: 0x0e1013, border: INK.idle, borderWidth: 1, radius: 6 });
+      if (isTight) note.box({ x: -200, y: -22, width: 400, height: 72 }, { color: PANEL, border: INK.idle, borderWidth: 1, radius: 6 });
       const facts = [["people who know Zack", "years", t.practice], ["the AI", "0 minutes", t.none]] as const;
       for (const [i, [who, long, at]] of facts.entries()) {
         const row = note.part(0, i * 28, { alpha: p(at, 340) });
@@ -149,7 +149,7 @@ const thePart = scene(
 
       const send = { x: BOX.x + BOX.width - 40, y: box.y + box.height - 20 };
       const button = all.part(send.x, send.y, { scale: pressAt(atMs, t.send), alpha: boxed });
-      button.box({ x: -30, y: -12, width: 60, height: 24 }, { color: 0x22262d, radius: 6 });
+      button.box({ x: -30, y: -12, width: 60, height: 24 }, { color: BUTTON, radius: 6 });
       button.text("Send", 0, 0, { size: 11, align: "center" });
       const [x, y] = pen.point(send.x + 8, send.y + 3);
       point(s, [{ at: t.send, press: true, x, y }]);
