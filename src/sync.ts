@@ -89,10 +89,21 @@ export const instituteSync = defineSync({
           thoughtLog: "",
           voice: voice || "Kore",
           status: "researching",
-          progress: "Researching…",
+          progress: "Researching",
           error: "",
           createdAt,
         });
+      },
+    },
+    /** Takes away something that isn't ready, with everything that was made for it. */
+    stopBook: {
+      input: { id: text() },
+      run: (tx, { id }) => {
+        const book = tx.books.get(id);
+        if (!book || book.status === "ready") return;
+        for (const { id: beatId } of tx.beats.by("byBook", id)) tx.beats.delete(beatId);
+        for (const { id: chapterId } of tx.chapters.by("byBook", id)) tx.chapters.delete(chapterId);
+        tx.books.delete(id);
       },
     },
     updateBook: {
@@ -137,7 +148,7 @@ export const instituteSync = defineSync({
         const ch = tx.chapters.get(chapterId);
         if (!ch) return;
         if (ch.status === "outlined" || ch.status === "error") {
-          tx.chapters.patch(chapterId, { status: "researching", progress: "Researching…", error: "" });
+          tx.chapters.patch(chapterId, { status: "researching", progress: "Researching", error: "" });
         }
       },
     },

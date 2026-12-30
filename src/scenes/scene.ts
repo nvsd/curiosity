@@ -6,7 +6,6 @@ import type { Pen, Rect } from "./pen";
 export interface ControlPlaces {
   track: { x: number; y: number; width: number };
   play: { x: number; y: number };
-  parts: { x: number; y: number };
   speed: { x: number; y: number };
 }
 
@@ -26,8 +25,8 @@ export interface Shot<Cue extends string = string> {
   /** People who asked for less motion see things fade where they would move. */
   isStill: boolean;
   controls: ControlPlaces;
-  /** The number of parts, and which one this is. */
-  part: { index: number; count: number };
+  /** Which part this is, how long all of them are, and the color of the lesson. */
+  part: { index: number; count: number; lengths: readonly number[]; color: number };
   media: (name: string) => string;
   pen: Pen;
   /** How far a change is that starts at a time and takes this long, from 0 to 1. */
@@ -53,6 +52,8 @@ export interface ControlsLook {
   isPlaying?: boolean;
   speed?: number;
   lit?: "play" | "speed";
+  /** How much of the parts to come is shown as if it were over. */
+  finish?: number;
 }
 
 /** A question with one button. When it is pressed, the narrator says something else, in a recording of its own. */

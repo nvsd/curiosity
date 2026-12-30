@@ -15,23 +15,19 @@ export interface Setting {
   stage: Rect;
   isNarrow: boolean;
   isStill?: boolean;
-  part: { index: number; count: number };
+  part: { index: number; count: number; lengths?: readonly number[]; color?: number };
   /** Where the sound of this part is. Its pictures are beside it. */
   audioUrl: string;
   /** The real controls are there, so no picture of them is. */
   hasControls?: boolean;
 }
 
-/** From the middle of one part's number to the next. */
-const PART_STEP = 29.5;
-
 /** Where the controls of the lesson are. The theater puts them there. */
-export function placesOf({ width, height }: { width: number; height: number }, partCount: number) {
-  const row = height - 41;
+export function placesOf({ width, height }: { width: number; height: number }) {
+  const row = height - 62;
   return {
-    track: { x: 24, y: height - 80 + 9.5, width: width - 48 },
+    track: { x: 24, y: height - 28, width: width - 48 },
     play: { x: 38, y: row },
-    parts: { x: width - 74 - (partCount - 1) * PART_STEP, y: row },
     speed: { x: width - 40, y: row },
   };
 }
@@ -52,8 +48,8 @@ export function shotOf(scene: Scene, setting: Setting): Shot {
     stage,
     isNarrow: setting.isNarrow,
     isStill,
-    controls: placesOf(room, part.count),
-    part,
+    controls: placesOf(room),
+    part: { ...part, lengths: part.lengths ?? new Array<number>(part.count).fill(1), color: part.color ?? 0xff4a1c },
     media: (name) => `${media}${name}.webp`,
     pen: new Pen([], stage.x + stage.width / 2, stage.y + stage.height / 2, k),
     p,
@@ -70,8 +66,7 @@ export function drawScene(scene: Scene, setting: Setting): Drawing[] {
   const { shapes } = shot.pen;
   // A picture that isn't visible yet is still loaded, so that it's there on time.
   for (const name of scene.pictures ?? []) shapes.push({ image: shot.media(name), x: 0, y: 0, width: 1, height: 1, alpha: 0 });
-  const controls = setting.hasControls ? undefined : scene.controls?.(shot);
-  if (controls) drawControls(shot, controls);
+  if (!setting.hasControls) drawControls(shot, scene.controls?.(shot), 1 - (scene.words?.(shot).out ?? 0));
   scene.draw(shot);
   return shapes;
 }

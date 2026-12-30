@@ -43,6 +43,8 @@ export async function runCourseResearchPipeline(
   bookId: string,
   query: string,
   baseUrl: string,
+  /** Someone stopped it. Then nothing may be written anymore, because it was taken away. */
+  signal: AbortSignal,
 ): Promise<void> {
   mkdirSync(MEDIA_DIR, { recursive: true });
   let title = titleOf(query);
@@ -92,16 +94,18 @@ export async function runCourseResearchPipeline(
       query,
       (thoughts) => {
         thoughtLog = thoughts;
-        commitCourse("researching", "Researching…");
+        commitCourse("researching", "Researching");
       },
       (plan) => {
         title = plan.title || title;
         summary = plan.summary || summary;
         conceptGlossary = plan.conceptGlossary || conceptGlossary;
         outlineChapters(plan.chapters);
-        commitCourse("researching", "Writing the study plan…");
+        commitCourse("researching", "Writing the plan");
       },
+      signal,
     );
+    signal.throwIfAborted();
 
     title = researched.title || title;
     summary = researched.summary || "";
@@ -110,8 +114,9 @@ export async function runCourseResearchPipeline(
     commitCourse("ready");
 
     const first = syncServer.backend.getRecord("chapters", chapterId(0)) as { status?: string } | undefined;
-    if (first?.status === "outlined") void runChapterPipeline(syncServer, bookId, chapterId(0), baseUrl);
+    if (first?.status === "outlined") await runChapterPipeline(syncServer, bookId, chapterId(0), baseUrl, signal);
   } catch (err) {
+    if (signal.aborted) return;
     const message = err instanceof Error ? err.message : String(err);
     commitCourse("error", "", message);
   }
@@ -132,6 +137,7 @@ export async function runChapterPipeline(
   bookId: string,
   chapterId: string,
   baseUrl: string,
+  signal: AbortSignal,
 ): Promise<void> {
   mkdirSync(MEDIA_DIR, { recursive: true });
   const book = syncServer.backend.getRecord("books", bookId) as Record<string, any> | undefined;
@@ -151,7 +157,7 @@ export async function runChapterPipeline(
       summary,
       thoughtLog: "",
       status: "researching",
-      progress: "Researching…",
+      progress: "Researching",
       error: "",
     });
 
@@ -174,10 +180,11 @@ export async function runChapterPipeline(
             summary,
             thoughtLog,
             status: "researching",
-            progress: "Researching…",
+            progress: "Researching",
             error: "",
           });
         },
+        signal,
         problems,
       );
     let planned = await research([]);
@@ -186,6 +193,8 @@ export async function runChapterPipeline(
       const again = await research(problems);
       if (chapterProblems(again).length < problems.length) planned = again;
     }
+
+    signal.throwIfAborted();
 
     if (planned.chapterSummary) summary = planned.chapterSummary;
 
@@ -225,7 +234,7 @@ export async function runChapterPipeline(
       summary,
       thoughtLog,
       status: "generating",
-      progress: `Voicing 0 / ${beats.length}…`,
+      progress: `Adding the voice, 0 of ${beats.length}`,
       error: "",
     });
 
@@ -256,6 +265,7 @@ export async function runChapterPipeline(
           // Keep estimated word timings if TTS fails
         }
 
+        if (signal.aborted) return;
         completed++;
         commit(syncServer, "upsertBeat", {
           id: b.id,
@@ -281,12 +291,13 @@ export async function runChapterPipeline(
           summary,
           thoughtLog,
           status: completed === beats.length ? "ready" : "generating",
-          progress: completed === beats.length ? "" : `${completed} / ${beats.length} voiced…`,
+          progress: completed === beats.length ? "" : `Adding the voice, ${completed} of ${beats.length}`,
           error: "",
         });
       }),
     );
   } catch (err) {
+    if (signal.aborted) return;
     const message = err instanceof Error ? err.message : String(err);
     commit(syncServer, "upsertChapter", {
       id: chapterId,

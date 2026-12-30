@@ -6,7 +6,7 @@ import { parseScriptWords } from "./subtitles";
 const CONTROLS_MS = 2200;
 export const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
 
-interface Player {
+export interface Player {
   controls: boolean;
   controlsUntil: number;
   beatIndex: number;
@@ -39,13 +39,13 @@ function greet(s: Player, beat: TheaterBeat | undefined, now: number): void {
   if (beat && sceneOf(beat.layersJson)?.startsAlone) [s.controls, s.controlsUntil] = [false, 0];
 }
 
-/** Plays a part from its start. */
-export function start(s: Player, beats: readonly TheaterBeat[], index: number, now: number): void {
+/** Plays a part from its start. When it comes after another one, the controls stay as they are. */
+export function start(s: Player, beats: readonly TheaterBeat[], index: number, now: number, isNext = false): void {
   s.beatIndex = index;
   s.atMs = 0;
   s.isPlaying = true;
   s.isApproved = false;
-  greet(s, beats[index], now);
+  if (!isNext || sceneOf(beats[index]?.layersJson ?? "")?.startsAlone) greet(s, beats[index], now);
 }
 
 /** Play or pause. While the narrator holds still, it goes on instead. */
@@ -61,7 +61,8 @@ export function toggle(s: Player, beat: TheaterBeat, now: number): void {
 
 /** Moves to a time. Before the question, nobody has answered it yet. */
 export function seek(s: Player, beat: TheaterBeat, atMs: number): void {
-  s.atMs = Math.round(Math.min(Math.max(atMs, 0), durationOfBeat(beat)));
+  // At 0, it would wait to be started.
+  s.atMs = Math.round(Math.min(Math.max(atMs, 1), durationOfBeat(beat)));
   const ask = askOf(beat);
   if (ask && s.atMs < ask.to) s.isApproved = false;
 }
@@ -74,3 +75,6 @@ export function approve(s: Player, beat: TheaterBeat): void {
   s.atMs = ask.to;
   s.isPlaying = true;
 }
+
+/** Whether only the scene's last picture is there, with a button to go on. */
+export const isAlone = (beat: TheaterBeat): boolean => sceneOf(beat.layersJson)?.endsAlone ?? false;

@@ -1,4 +1,4 @@
-import { Icon, Scroll, Stack, Text } from "doomed";
+import { Stack, Text } from "doomed";
 import { parseTrace } from "../trace";
 
 /** Long research goes on for hundreds of steps, and people follow the newest. */
@@ -13,39 +13,32 @@ export interface TraceProps {
 export function Trace({ log, isLive }: TraceProps) {
   const steps = parseTrace(log).slice(-MOST_STEPS);
   return (
-    <Scroll label="Research" height="fill" width="fill" stickToBottom>
-      <Stack gap="md" padding={{ y: "sm" }} width="fill">
-        {steps.length === 0 && (
-          <Text size="sm" color="muted">
-            {isLive ? "Starting the research…" : "There is no research to show."}
+    <Stack gap="md" padding={{ y: "md" }} width="fill">
+      {steps.length === 0 && (
+        <Text size="sm" color="muted" mono>
+          {isLive ? "Starting the research" : "There’s no research to show."}
+        </Text>
+      )}
+      {steps.map((step, i) =>
+        step.kind === "search" ? (
+          <Text key={i} size="sm" color="success" mono lineHeight={23}>
+            {`Searched ${step.title}`}
           </Text>
-        )}
-        {steps.map((step, i) =>
-          step.kind === "search" ? (
-            <Stack key={i} direction="row" gap="sm" align="center" width="fill">
-              <Icon name="search" size={12} color="muted" label="Searched for" />
-              <Stack width="fill">
-                <Text size="sm" color="info">
-                  {step.title}
-                </Text>
-              </Stack>
-            </Stack>
-          ) : (
-            <Stack key={i} gap="xs" width="fill">
-              {step.title && (
-                <Text size="sm" weight="medium">
-                  {step.title}
-                </Text>
-              )}
-              {step.detail && (
-                <Text size="sm" color={isLive && i === steps.length - 1 ? "text" : "muted"} lineHeight={21}>
-                  {step.detail}
-                </Text>
-              )}
-            </Stack>
-          ),
-        )}
-      </Stack>
-    </Scroll>
+        ) : (
+          <Stack key={i} gap="xs" width="fill">
+            {step.title && (
+              <Text size="sm" mono weight="medium" lineHeight={23}>
+                {step.title}
+              </Text>
+            )}
+            {step.detail && (
+              <Text size="sm" mono color={isLive && i === steps.length - 1 ? "text" : "muted"} lineHeight={23}>
+                {step.detail}
+              </Text>
+            )}
+          </Stack>
+        ),
+      )}
+    </Stack>
   );
 }
