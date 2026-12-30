@@ -66,6 +66,8 @@ export interface Scene {
   draw: (shot: Shot) => void;
   words?: (shot: Shot) => WordsLook;
   controls?: (shot: Shot) => ControlsLook | undefined;
+  /** The controls are hidden when it starts, because it draws its own picture of them. */
+  startsAlone?: boolean;
   /** A silence that ends when the viewer presses play. */
   hold?: (shot: Shot) => { from: number; to: number };
   /** Asks the viewer to press a button. The other answer has its own recording and words. */

@@ -78,6 +78,13 @@ export function drawScene(scene: Scene, setting: Setting): Drawing[] {
   return shapes;
 }
 
+/** The silence in a part that ends when the viewer presses play. */
+export function holdOf(scene: Scene | undefined, beat: { text: string; timingsJson: string; durationMs: number }): { from: number; to: number } | undefined {
+  if (!scene?.hold) return undefined;
+  const room = { width: 1280, height: 720 };
+  return scene.hold(shotOf(scene, { atMs: 0, ...timedPart(beat.text, beat.timingsJson, beat.durationMs), room, stage: { x: 0, y: 0, ...room }, isNarrow: false, part: { index: 0, count: 1 }, audioUrl: "" }));
+}
+
 /** The words of a part, and how long it is. */
 export function timedPart(text: string, timingsJson: string, durationMs: number) {
   const { words, durationMs: scriptMs } = parseScriptWords(text, timingsJson);

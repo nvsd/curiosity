@@ -7,6 +7,10 @@ import { lookAtWhatAlreadyExists } from "./look-at-what-already-exists";
 import lookAtWhatAlreadyExistsVoice from "./look-at-what-already-exists.voice.json";
 import { mockItUpThenShipIt } from "./mock-it-up-then-ship-it";
 import mockItUpThenShipItVoice from "./mock-it-up-then-ship-it.voice.json";
+import { haveTheAiCheckItsOwnWork } from "./have-the-ai-check-its-own-work";
+import haveTheAiCheckItsOwnWorkVoice from "./have-the-ai-check-its-own-work.voice.json";
+import { oneThingPerTest } from "./one-thing-per-test";
+import oneThingPerTestVoice from "./one-thing-per-test.voice.json";
 import type { Lesson, Voiced } from "./lesson";
 import { startWithTheOutcome } from "./start-with-the-outcome";
 import startWithTheOutcomeVoice from "./start-with-the-outcome.voice.json";
@@ -17,6 +21,8 @@ export const LESSONS: readonly Lesson[] = [
   dontOverthinkThePrompt,
   lookAtWhatAlreadyExists,
   mockItUpThenShipIt,
+  haveTheAiCheckItsOwnWork,
+  oneThingPerTest,
   doingThingsTwice,
 ];
 const VOICES: Record<string, Voiced> = {
@@ -24,6 +30,8 @@ const VOICES: Record<string, Voiced> = {
   ...dontOverthinkThePromptVoice,
   ...lookAtWhatAlreadyExistsVoice,
   ...mockItUpThenShipItVoice,
+  ...haveTheAiCheckItsOwnWorkVoice,
+  ...oneThingPerTestVoice,
   ...doingThingsTwiceVoice,
 };
 

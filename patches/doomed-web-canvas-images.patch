@@ -14,11 +14,11 @@
      ctx.save();
      ctx.scale(targetW / Math.max(1, width), targetH / Math.max(1, height));
 -    paintDrawings(ctx, shapes, look);
-+    paintDrawings(ctx, shapes, look, () => (canvas as DomElement).__dmPaint?.());
++    paintDrawings(ctx, shapes, look, { of: canvas, paint: () => (canvas as DomElement).__dmPaint?.() });
      ctx.restore();
    };
  }
-@@ -982,7 +984,59 @@
+@@ -982,7 +984,64 @@
    return made;
  }
  
@@ -29,31 +29,36 @@
 +  naturalHeight: number;
 +  addEventListener(type: string, handler: () => void): void;
 +}
++/** Draws a canvas again when a picture is there. `of` is the canvas, which waits only once however often it is drawn. */
++interface Repaint {
++  of: object;
++  paint: () => void;
++}
 +/** Pictures that canvases draw, and the canvases that wait for them. */
-+const pictures = new Map<string, { picture: DomPicture; isReady: boolean; waiting: Set<() => void> }>();
++const pictures = new Map<string, { picture: DomPicture; isReady: boolean; waiting: Map<object, () => void> }>();
 +const MOST_PICTURES = 400;
 +
-+function pictureOf(src: string, repaint?: () => void): DomPicture | undefined {
++function pictureOf(src: string, repaint?: Repaint): DomPicture | undefined {
 +  const doc = (globalThis as unknown as { document?: DomDocument }).document;
 +  if (!doc) return undefined;
 +  let known = pictures.get(src);
 +  if (!known) {
 +    if (pictures.size >= MOST_PICTURES) for (const [old, { isReady }] of pictures) if (isReady) { pictures.delete(old); break; }
-+    const made = { picture: doc.createElement("img") as unknown as DomPicture, isReady: false, waiting: new Set<() => void>() };
++    const made = { picture: doc.createElement("img") as unknown as DomPicture, isReady: false, waiting: new Map<object, () => void>() };
 +    made.picture.addEventListener("load", () => {
 +      made.isReady = true;
-+      const waiting = [...made.waiting];
++      const waiting = [...made.waiting.values()];
 +      made.waiting.clear();
 +      for (const paint of waiting) paint();
 +    });
 +    made.picture.src = src;
 +    pictures.set(src, (known = made));
 +  }
-+  if (!known.isReady && repaint) known.waiting.add(repaint);
++  if (!known.isReady && repaint) known.waiting.set(repaint.of, repaint.paint);
 +  return known.isReady ? known.picture : undefined;
 +}
 +
-+function paintPicture(ctx: DomCtx2D, drawing: Extract<Drawing, { image: string }>, repaint?: () => void): void {
++function paintPicture(ctx: DomCtx2D, drawing: Extract<Drawing, { image: string }>, repaint?: Repaint): void {
 +  const { image, x, y, width, height, fit = "cover", radius = 0, alpha } = drawing;
 +  const picture = pictureOf(image, repaint);
 +  if (!picture || !ctx.drawImage || alpha === 0 || width <= 0 || height <= 0) return;
@@ -75,11 +80,11 @@
 +  ctx.restore();
 +}
 +
-+function paintDrawings(ctx: DomCtx2D, drawings: readonly Drawing[], look: Look, repaint?: () => void): void {
++function paintDrawings(ctx: DomCtx2D, drawings: readonly Drawing[], look: Look, repaint?: Repaint): void {
    const palette = INKS.map((name) => hex(look.color[name]));
    for (const drawing of drawings) {
      if (isPackedBatch(drawing)) {
-@@ -1026,6 +1080,7 @@
+@@ -1026,6 +1085,7 @@
        continue;
      }
      if ("image" in drawing) {
@@ -87,14 +92,17 @@
        continue;
      }
      if ("box" in drawing || "circle" in drawing) {
-@@ -1198,7 +1253,10 @@
+@@ -1198,7 +1258,13 @@
      ctx.save();
      ctx.scale(scale, scale);
      ctx.translate(-border, -border);
 -    paintDrawings(ctx, drawings, look);
-+    paintDrawings(ctx, drawings, look, () => {
-+      known.drawn = undefined;
-+      known.paint?.();
++    paintDrawings(ctx, drawings, look, {
++      of: known,
++      paint: () => {
++        known.drawn = undefined;
++        known.paint?.();
++      },
 +    });
      ctx.restore();
    };

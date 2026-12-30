@@ -1,7 +1,9 @@
 import type { Drawing } from "doomed";
 import { test } from "doomed/test";
 import { LESSONS, starterLibrary } from "../../lessons";
-import { drawScene, SCENES, type Setting, shotOf } from "./index";
+import type { TheaterBeat } from "../components/theater";
+import { toggle } from "../player";
+import { drawScene, holdOf, SCENES, type Setting, shotOf } from "./index";
 import { flow } from "./passage";
 import { placeCues } from "./scene";
 import { timedPart } from "./shot";
@@ -59,4 +61,16 @@ test("A text keeps every word when it is put on lines", (t) => {
   const placed = flow(text, 20);
   t.equal(placed.map((word) => word.text).join(" "), text);
   t.equal(placed.every((word) => word.column + word.text.length <= 20), true);
+});
+
+test("Play ends the silence instead of pausing in it, and only there", (t) => {
+  const part = PARTS.find(({ name }) => name === "one-thing-per-test/1")!;
+  const beat = part.beat as unknown as TheaterBeat;
+  const { from, to } = holdOf(beat)!;
+  t.equal(to - from > 3000, true);
+  const player = { controls: false, controlsUntil: 0, beatIndex: 0, atMs: from + 500, isPlaying: true };
+  toggle(player, beat, 0);
+  t.equal([player.atMs, player.isPlaying], [to, true]);
+  toggle(player, beat, 0);
+  t.equal([player.atMs, player.isPlaying], [to, false]);
 });

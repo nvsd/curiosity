@@ -2,26 +2,12 @@ import { choice, clamp, feature, flag, number, optional, record, Sound, Stack, t
 import { CourseView, type CourseChapterItem } from "./components/course";
 import { Home, type HomeCourse } from "./components/home";
 import { Theater, type TheaterBeat } from "./components/theater";
-import { parseScriptWords } from "./subtitles";
+import { durationOfBeat, SPEEDS, start, toggle, wake } from "./player";
 import { wantsLessMotion } from "./motion";
 import { instituteSync } from "./sync";
 import { isTraceShown } from "./trace";
 
-/** How long the controls of a lesson stay after someone moves the pointer or presses a key. */
-const CONTROLS_MS = 2200;
 const NARROW = 900;
-const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
-
-function durationOfBeat(beat: TheaterBeat | undefined): number {
-  if (!beat) return 1000;
-  return Math.max(beat.durationMs, parseScriptWords(beat.text, beat.timingsJson).durationMs);
-}
-
-/** Shows the controls of a lesson, and hides them again a moment later if it plays. */
-function wake(s: { controls: boolean; controlsUntil: number }, now: number): void {
-  s.controls = true;
-  s.controlsUntil = now + CONTROLS_MS;
-}
 
 export const Institute = feature("institute", {
   sync: instituteSync,
@@ -141,9 +127,7 @@ export const Institute = feature("institute", {
         if (!beat) return;
         if (s.atMs >= durationOfBeat(beat)) {
           if (s.beatIndex < beats.length - 1) {
-            s.beatIndex += 1;
-            s.atMs = 0;
-            s.isPlaying = true;
+            start(s, beats, s.beatIndex + 1, now);
           } else {
             s.activeChapterId = null;
             s.trace = "auto";
@@ -152,19 +136,15 @@ export const Institute = feature("institute", {
           }
           return;
         }
-        s.isPlaying = !s.isPlaying;
+        toggle(s, beat, now);
       },
     },
-    restart: { run: (s, _input, { now }) => { if (s.activeChapterId) { s.atMs = 0; s.isPlaying = true; wake(s, now); } } },
+    restart: { run: (s, _input, { derived, now }) => { if (s.activeChapterId) start(s, derived.activeBeats, s.beatIndex, now); } },
     pickBeat: {
       input: { index: number() },
       run: (s, { index }, { derived, now }) => {
-        wake(s, now);
         const count = derived.activeBeats.length;
-        if (count === 0) return;
-        s.beatIndex = clamp(Math.round(index), 0, count - 1);
-        s.atMs = 0;
-        s.isPlaying = true;
+        if (count > 0) start(s, derived.activeBeats, clamp(Math.round(index), 0, count - 1), now);
       },
     },
     stepBeat: {
@@ -174,7 +154,7 @@ export const Institute = feature("institute", {
         const count = derived.activeBeats.length;
         if (count === 0) return;
         const next = clamp(s.beatIndex + Math.sign(by), 0, count - 1);
-        if (next !== s.beatIndex) { s.beatIndex = next; s.atMs = 0; s.isPlaying = true; }
+        if (next !== s.beatIndex) start(s, derived.activeBeats, next, now);
       },
     },
     seekRatio: {
