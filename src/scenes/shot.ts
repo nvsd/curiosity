@@ -2,7 +2,7 @@ import type { Drawing } from "doomed";
 import { parseScriptWords, type TimedWord } from "../subtitles";
 import { drawControls } from "./controls";
 import { Pen, type Rect } from "./pen";
-import { placeCues, progress, type Scene, type Shot } from "./scene";
+import { placeCues, progress, type Scene, type Shot, type WordsLook } from "./scene";
 
 /** The size of a stage in units. Everything a scene shows fits in it, unless it means to leave. */
 export const STAGE = { width: 480, height: 400 };
@@ -23,15 +23,17 @@ export interface Setting {
   hasControls?: boolean;
 }
 
+/** From the middle of one part's number to the next. */
+const PART_STEP = 29.5;
+
 /** Where the controls of the lesson are. The theater puts them there. */
 export function placesOf({ width, height }: { width: number; height: number }, partCount: number) {
-  const row = height - 80 + 20 + 4 + 18;
-  const speed = width - 24 - 22;
+  const row = height - 41;
   return {
     track: { x: 24, y: height - 80 + 9.5, width: width - 48 },
-    play: { x: 24 + 18, y: row },
-    parts: { x: speed - 22 - 4 - partCount * 36, y: row },
-    speed: { x: speed, y: row },
+    play: { x: 38, y: row },
+    parts: { x: width - 74 - (partCount - 1) * PART_STEP, y: row },
+    speed: { x: width - 40, y: row },
   };
 }
 
@@ -60,6 +62,9 @@ export function shotOf(scene: Scene, setting: Setting): Shot {
     move: isStill ? (fromMs) => Number(atMs >= fromMs) : p,
   };
 }
+
+/** What happens to the words at one moment. */
+export const wordsOf = (scene: Scene, setting: Setting): WordsLook | undefined => scene.words?.(shotOf(scene, setting));
 
 /** What the screen shows at one moment, from back to front. */
 export function drawScene(scene: Scene, setting: Setting): Drawing[] {

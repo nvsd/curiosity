@@ -19,12 +19,12 @@ export function drawControls(shot: Shot, look: ControlsLook): void {
     { box: true, x: track.x, y: track.y - 1.5, width: x, height: 3, radius: 1.5, color: TEXT, alpha },
     { circle: true, x: track.x + clamp(x, 6, track.width - 6), y: track.y, radius: 6, color: TEXT, alpha },
   );
-  const glow = (cx: number, cy: number, width: number) => shapes.push({ box: true, x: cx - width / 2, y: cy - 18, width, height: 36, radius: 8, color: 0x252930, alpha });
-  if (lit === "play") glow(play.x, play.y, 36);
-  if (lit === "speed") glow(speedAt.x, speedAt.y, 48);
-  for (const part of [...iconDrawing(isPlaying ? "pause" : "play", play.x - 9, play.y - 9, 18, TEXT), ...iconDrawing("restart", play.x + 31, play.y - 9, 18, TEXT)]) shapes.push(Object.assign(part, { alpha }));
+  const glow = (cx: number, cy: number, width: number) => shapes.push({ box: true, x: cx - width / 2, y: cy - 18, width, height: 30, radius: 8, color: 0x252930, alpha });
+  if (lit === "play") glow(play.x, play.y, 34);
+  if (lit === "speed") glow(speedAt.x, speedAt.y, 40);
+  for (const part of [...iconDrawing(isPlaying ? "pause" : "play", play.x - 8, play.y - 8, 16, TEXT), ...iconDrawing("restart", play.x + 24, play.y - 8, 16, TEXT)]) shapes.push(Object.assign(part, { alpha }));
   for (let i = 0; i < count; i++) {
-    shapes.push({ x: parts.x + i * 36 + 18, y: parts.y - 9, text: String(i + 1), size: "sm", align: "center", color: i === index ? TEXT : MUTED, alpha });
+    shapes.push({ x: parts.x + i * 29.5, y: parts.y - 9, text: String(i + 1), size: "sm", align: "center", color: i === index ? TEXT : MUTED, alpha });
   }
   shapes.push({ x: speedAt.x, y: speedAt.y - 9, text: `${speed}×`, size: "sm", align: "center", color: lit === "speed" ? TEXT : MUTED, alpha });
   if (finish > 0) {

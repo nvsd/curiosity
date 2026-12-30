@@ -1,6 +1,6 @@
 import { Canvas, clamp, type Drawing, IconButton, Press, Stack, Text } from "doomed";
 import { alarmAt, framesOf, parseExhibit } from "../exhibit";
-import { drawScene, sceneOf } from "../scenes";
+import { drawScene, sceneOf, wordsOf } from "../scenes";
 import { pageAt, parseScriptWords } from "../subtitles";
 import { Bar } from "./bar";
 import "./icons";
@@ -37,6 +37,8 @@ export interface TheaterProps {
   atMs: number;
   isPlaying: boolean;
   speed: number;
+  /** People asked their computer for less motion. */
+  isStill: boolean;
   roomWidth: number;
   roomHeight: number;
   onBack: () => void;
@@ -139,9 +141,21 @@ export function Theater(props: TheaterProps) {
   );
   const { columns, lineHeight, gap, prompt: promptHeight } = measureTranscript(wordsWidth - SIDE * 4, !isNarrow);
   const shown = scene ? pageAt(words, atMs, columns, roomForLesson - (isNarrow ? stageHeight : 0) - promptHeight, lineHeight, gap) : words;
+  const setting = {
+    atMs,
+    durationMs,
+    words,
+    room: { width, height: roomHeight },
+    stage: isNarrow ? { x: 0, y: TOP, width, height: stageHeight } : { x: wordsWidth, y: TOP, width: width - wordsWidth, height: stageHeight },
+    isNarrow,
+    isStill: props.isStill,
+    part: { index: beatIndex, count: beats.length },
+    audioUrl: beat.audioUrl,
+    hasControls,
+  };
   const spoken = (
-    <Stack key="words" padding={{ x: SIDE * 2 }} width="fill" maxWidth={wordsWidth}>
-      <Transcript words={shown} atMs={atMs} isLarge={!isNarrow} prompt={prompt} onPrompt={props.onToggle} />
+    <Stack key="words" width="fill" maxWidth={wordsWidth}>
+      <Transcript words={shown} atMs={atMs} isLarge={!isNarrow} prompt={prompt} onPrompt={props.onToggle} side={SIDE * 2} look={scene && wordsOf(scene, setting)} />
     </Stack>
   );
   const trackWidth = width - 2 * SIDE;
@@ -214,17 +228,7 @@ export function Theater(props: TheaterProps) {
         label={beat.title}
         width={width}
         height={roomHeight}
-        shapes={drawScene(scene, {
-          atMs,
-          durationMs,
-          words,
-          room: { width, height: roomHeight },
-          stage: isNarrow ? { x: 0, y: TOP, width, height: stageHeight } : { x: wordsWidth, y: TOP, width: width - wordsWidth, height: stageHeight },
-          isNarrow,
-          part: { index: beatIndex, count: beats.length },
-          audioUrl: beat.audioUrl,
-          hasControls,
-        })}
+        shapes={drawScene(scene, setting)}
       />
     </Stack>
   ) : (

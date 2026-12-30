@@ -1,4 +1,5 @@
-import { Press, Stack, Text } from "doomed";
+import { clamp, Press, Stack, Text } from "doomed";
+import type { WordsLook } from "../scenes/scene";
 import type { TimedWord } from "../subtitles";
 
 export interface TranscriptProps {
@@ -8,6 +9,10 @@ export interface TranscriptProps {
   /** What Space does now, when the lesson waits for people. */
   prompt: string | undefined;
   onPrompt: () => void;
+  /** Room on both sides of the words. */
+  side: number;
+  /** What a scene does to the words. */
+  look?: WordsLook | undefined;
 }
 
 const WIDEST = 560;
@@ -29,20 +34,25 @@ function inkOf(word: TimedWord, next: TimedWord | undefined, atMs: number): "mut
 }
 
 /** Everything the narrator says in this part. People can read ahead, or find their place again. */
-export function Transcript({ words, atMs, isLarge, prompt, onPrompt }: TranscriptProps) {
+export function Transcript({ words, atMs, isLarge, prompt, onPrompt, side, look }: TranscriptProps) {
   const paragraphs = Map.groupBy(words, ({ paragraph }) => paragraph);
   return (
-    <Stack label="Transcript" gap="lg" width="fill" maxWidth={WIDEST}>
-      {[...paragraphs].map(([paragraph, spoken]) => (
-        <Text key={paragraph} size={isLarge ? "md" : "sm"} mono lineHeight={isLarge ? LINE.large : LINE.small}>
+    <Stack label="Transcript" gap="lg" width="fill" maxWidth={WIDEST + side * 2}>
+      {[...paragraphs].map(([paragraph, spoken]) => {
+        const shift = clamp(look?.shift?.(paragraph) ?? 0, -side, side);
+        return (
+        <Stack key={paragraph} width="fill" padding={{ left: side + shift, right: side - shift }}>
+        <Text size={isLarge ? "md" : "sm"} mono lineHeight={isLarge ? LINE.large : LINE.small}>
           {spoken.map((word, i) => (
             <Text key={word.index} color={inkOf(word, spoken[i + 1], atMs)} weight={word.strong ? "bold" : undefined}>
               {i === spoken.length - 1 ? word.display : `${word.display} `}
             </Text>
           ))}
         </Text>
-      ))}
-      <Stack direction="row" gap="md" align="center" minHeight={40}>
+        </Stack>
+        );
+      })}
+      <Stack direction="row" gap="md" align="center" minHeight={40} padding={{ x: side }}>
         {prompt && <Press label={prompt} color="accent" onPress={onPrompt} />}
         {prompt && (
           <Text size="xs" color="muted">

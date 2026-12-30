@@ -1,7 +1,7 @@
 import { clamp, lerp } from "doomed";
 import { INK } from "../exhibit-ink";
 import { passage, zack } from "./passage";
-import { BUTTON, EDGE, PAGE, PANEL, type Pen } from "./pen";
+import { BUTTON, CARD, EDGE, PAGE, PANEL, type Pen } from "./pen";
 import { point } from "./pointer";
 import { chance, check, cursor, dashes } from "./props";
 import { during, type Scene, scene, type Shot } from "./scene";
@@ -31,7 +31,7 @@ function phone(pen: Pen, seed: number): void {
   for (let i = 0; i < rows; i++) {
     const y = -42 + i * step;
     const tone = [INK.string, INK.number, INK.good, INK.note, INK.bad][Math.floor(chance(seed, i) * 5)]!;
-    if (seed % 3 === 2) pen.box({ x: -34, y: y - 6, width: 68, height: step - 5 }, { color: 0x1b1e23, radius: 4 });
+    if (seed % 3 === 2) pen.box({ x: -34, y: y - 6, width: 68, height: step - 5 }, { color: CARD, radius: 4 });
     pen.circle(-27, y + 1, 5, { color: tone, alpha: 0.75 });
     dashes(pen, -17, y - 2, 26 + 16 * chance(seed, i + 9), seed + i, 1, { color: INK.text, alpha: 0.7, height: 3 });
     dashes(pen, -17, y + 5, 44, seed * 7 + i, 1, { height: 2.4 });
@@ -115,7 +115,7 @@ export function invite({ pen, p, move }: Pick<Shot, "pen" | "p" | "move">, at: n
   }
 }
 
-const CARD = { width: 262, height: 112 };
+const NOTE = { width: 262, height: 112 };
 
 const openTheSource = scene(
   { wanted: "wanted", odd: "And what not", what: "Like what", came: "This one", summary: "summary", confident: "confident", move: "move", paper: "paper", frames: "With more frames", right: "more right", type: "One type", share: "larger share", simple: "too simple", have: "Have the", open: "open" },
@@ -158,8 +158,8 @@ const openTheSource = scene(
       const halfRoom = (room.width - pen.cx) / pen.k;
       const away = move(dragged, 800);
       const falls = t.simple - 80;
-      const x = lerp(-CARD.width / 2, halfRoom - CARD.width * 0.34, away);
-      const y = lerp(-CARD.height / 2 - 8, -CARD.height / 2 - 26, away) + 620 * move(falls + 180, 620, "in");
+      const x = lerp(-NOTE.width / 2, halfRoom - NOTE.width * 0.34, away);
+      const y = lerp(-NOTE.height / 2 - 8, -NOTE.height / 2 - 26, away) + 620 * move(falls + 180, 620, "in");
       const hung = clamp((atMs - t.move) / 200, 0, 1);
       const swing = Math.exp(-Math.max(0, atMs - letGo) / 260) * Math.sin((atMs - dragged) / 150);
       const turn = s.isStill ? 0 : (hung * (atMs < letGo ? 4 * clamp((atMs - dragged) / 200, 0, 1) + 1.5 * swing : 5 + 3 * swing) * Math.PI) / 180;
@@ -168,18 +168,18 @@ const openTheSource = scene(
       const grip = 14;
       const card = pen.part(x + grip, y + grip, { alpha: p(t.summary - 380, 340), turn, scale: 1 + 0.03 * lift }).part(-grip, -grip + 40 * (1 - arrives));
       if (atMs > t.summary - 400 && y < 500) {
-        card.box({ x: 0, y: 0, ...CARD }, { color: 0x1b1e23, border: EDGE, radius: 9, shadow: lift > 0 ? "lg" : "md" });
-        passage(card, "more video frames -> more invented", { x: 14, y: 34, width: CARD.width - 28, size: 10.5, align: "center" });
+        card.box({ x: 0, y: 0, ...NOTE }, { color: CARD, border: EDGE, radius: 9, shadow: lift > 0 ? "lg" : "md" });
+        passage(card, "more video frames -> more invented", { x: 14, y: 34, width: NOTE.width - 28, size: 10.5, align: "center" });
       }
       const size = 1 + 0.15 * move(t.confident, 300);
       const dropped = move(falls, 620, "in");
-      const badge = card.part(CARD.width - 20, 20 + 560 * dropped - (dropped > 0 ? 620 * move(falls + 180, 620, "in") : 0), { scale: size, alpha: p(t.summary, 260) });
+      const badge = card.part(NOTE.width - 20, 20 + 560 * dropped - (dropped > 0 ? 620 * move(falls + 180, 620, "in") : 0), { scale: size, alpha: p(t.summary, 260) });
       if (dropped < 1) {
         badge.circle(0, 0, 11, { color: INK.good });
         check(badge, 0, 0, 11, p(t.summary, 340), { color: 0x000000, width: 2.4 });
       }
-      const [px, py] = pen.point(-CARD.width / 2 + grip, -CARD.height / 2 - 8 + grip);
-      const [qx, qy] = pen.point(halfRoom - CARD.width * 0.34 + grip, -CARD.height / 2 - 26 + grip);
+      const [px, py] = pen.point(-NOTE.width / 2 + grip, -NOTE.height / 2 - 8 + grip);
+      const [qx, qy] = pen.point(halfRoom - NOTE.width * 0.34 + grip, -NOTE.height / 2 - 26 + grip);
       point(s, [{ at: t.move, x: px, y: py, press: true }, { at: dragged, ms: 160, drag: true, x: px, y: py }, { at: letGo, ms: 800, drag: true, x: qx, y: qy }], { x: pen.cx - 80, y: room.height + 30 });
     },
   },

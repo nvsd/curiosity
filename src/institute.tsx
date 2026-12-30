@@ -3,6 +3,7 @@ import { CourseView, type CourseChapterItem } from "./components/course";
 import { Home, type HomeCourse } from "./components/home";
 import { Theater, type TheaterBeat } from "./components/theater";
 import { parseScriptWords } from "./subtitles";
+import { wantsLessMotion } from "./motion";
 import { instituteSync } from "./sync";
 import { isTraceShown } from "./trace";
 
@@ -248,6 +249,7 @@ export const Institute = feature("institute", {
             atMs={s.atMs}
             isPlaying={s.isPlaying}
             speed={s.speed}
+            isStill={wantsLessMotion()}
             roomWidth={s.room.width}
             roomHeight={s.room.height}
             onBack={() => a.back()}
