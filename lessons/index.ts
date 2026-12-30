@@ -15,6 +15,8 @@ import { finishItThenShowIt } from "./finish-it-then-show-it";
 import finishItThenShowItVoice from "./finish-it-then-show-it.voice.json";
 import { automateYourselfOut } from "./automate-yourself-out";
 import automateYourselfOutVoice from "./automate-yourself-out.voice.json";
+import { keepAgentsMdSlim } from "./keep-agents-md-slim";
+import keepAgentsMdSlimVoice from "./keep-agents-md-slim.voice.json";
 import type { Lesson, Voiced } from "./lesson";
 import { startWithTheOutcome } from "./start-with-the-outcome";
 import startWithTheOutcomeVoice from "./start-with-the-outcome.voice.json";
@@ -29,6 +31,7 @@ export const LESSONS: readonly Lesson[] = [
   oneThingPerTest,
   finishItThenShowIt,
   automateYourselfOut,
+  keepAgentsMdSlim,
   doingThingsTwice,
 ];
 const VOICES: Record<string, Voiced> = {
@@ -40,6 +43,7 @@ const VOICES: Record<string, Voiced> = {
   ...oneThingPerTestVoice,
   ...finishItThenShowItVoice,
   ...automateYourselfOutVoice,
+  ...keepAgentsMdSlimVoice,
   ...doingThingsTwiceVoice,
 };
 
