@@ -28,8 +28,6 @@ export interface Shot<Cue extends string = string> {
   controls: ControlPlaces;
   /** The number of parts, and which one this is. */
   part: { index: number; count: number };
-  /** Whether the viewer pressed the button that a scene waits for. */
-  isApproved: boolean;
   media: (name: string) => string;
   pen: Pen;
   /** How far a change is that starts at a time and takes this long, from 0 to 1. */
@@ -59,6 +57,17 @@ export interface ControlsLook {
   finish?: number;
 }
 
+/** A question with one button. When it is pressed, the narrator says something else, in a recording of its own. */
+export interface Ask<S> {
+  label: string;
+  /** When the button works. */
+  during: (shot: S) => { from: number; to: number };
+  /** Where the button is, in pixels. */
+  place: (shot: S) => Rect;
+  says: string;
+  instead: string;
+}
+
 export interface Scene {
   cues: Record<string, string>;
   /** Pictures that have to be there before they are shown. */
@@ -70,10 +79,8 @@ export interface Scene {
   startsAlone?: boolean;
   /** A silence that ends when the viewer presses play. */
   hold?: (shot: Shot) => { from: number; to: number };
-  /** Asks the viewer to press a button. The other answer has its own recording and words. */
-  ask?: { from: (shot: Shot) => number; to: (shot: Shot) => number; label: string; place: (shot: Shot) => Rect };
-  /** Words that the other answer has instead. */
-  answer?: { words: string; instead: string };
+  /** Asks the viewer to press a button, and goes on without them after a while. */
+  ask?: Ask<Shot>;
 }
 
 export interface SceneOf<Cue extends string> extends Omit<Scene, "cues" | "draw" | "words" | "controls" | "hold" | "ask"> {
@@ -81,7 +88,7 @@ export interface SceneOf<Cue extends string> extends Omit<Scene, "cues" | "draw"
   words?: (shot: Shot<Cue>) => WordsLook;
   controls?: (shot: Shot<Cue>) => ControlsLook | undefined;
   hold?: (shot: Shot<Cue>) => { from: number; to: number };
-  ask?: { from: (shot: Shot<Cue>) => number; to: (shot: Shot<Cue>) => number; label: string; place: (shot: Shot<Cue>) => Rect };
+  ask?: Ask<Shot<Cue>>;
 }
 
 /** A scene moves on words of the narration. Each cue is one or more words, in the order they are said. */

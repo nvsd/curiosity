@@ -2,7 +2,8 @@ import { choice, clamp, feature, flag, number, optional, record, Sound, Stack, t
 import { CourseView, type CourseChapterItem } from "./components/course";
 import { Home, type HomeCourse } from "./components/home";
 import { Theater, type TheaterBeat } from "./components/theater";
-import { durationOfBeat, SPEEDS, start, toggle, wake } from "./player";
+import { approve, durationOfBeat, seek, SPEEDS, start, toggle, wake } from "./player";
+import { approvedOf } from "./scenes";
 import { wantsLessMotion } from "./motion";
 import { instituteSync } from "./sync";
 import { isTraceShown } from "./trace";
@@ -21,6 +22,7 @@ export const Institute = feature("institute", {
     beatIndex: number(0),
     atMs: number(0),
     isPlaying: flag(),
+    isApproved: flag(),
     speed: number(1),
     lastTick: number(0),
     room: record({ width: number(1200), height: number(820) }),
@@ -99,6 +101,7 @@ export const Institute = feature("institute", {
         s.trace = "auto";
         s.beatIndex = 0;
         s.atMs = 0;
+        s.isApproved = false;
         s.isPlaying = false;
       },
     },
@@ -139,6 +142,12 @@ export const Institute = feature("institute", {
         toggle(s, beat, now);
       },
     },
+    approve: {
+      run: (s, _input, { derived }) => {
+        const beat = derived.activeBeats[s.beatIndex];
+        if (s.activeChapterId && beat) approve(s, beat);
+      },
+    },
     restart: { run: (s, _input, { derived, now }) => { if (s.activeChapterId) start(s, derived.activeBeats, s.beatIndex, now); } },
     pickBeat: {
       input: { index: number() },
@@ -162,7 +171,7 @@ export const Institute = feature("institute", {
       run: (s, { ratio }, { derived, now }) => {
         wake(s, now);
         const beat = derived.activeBeats[s.beatIndex];
-        if (beat) s.atMs = Math.round(clamp(ratio, 0, 1) * durationOfBeat(beat));
+        if (beat) seek(s, beat, ratio * durationOfBeat(beat));
       },
     },
     seekBy: {
@@ -170,7 +179,7 @@ export const Institute = feature("institute", {
       run: (s, { ms }, { derived, now }) => {
         wake(s, now);
         const beat = derived.activeBeats[s.beatIndex];
-        if (beat) s.atMs = Math.round(clamp(s.atMs + ms, 0, durationOfBeat(beat)));
+        if (beat) seek(s, beat, s.atMs + ms);
       },
     },
     cycleSpeed: { run: (s) => { s.speed = SPEEDS[(SPEEDS.indexOf(s.speed) + 1) % SPEEDS.length] ?? 1; } },
@@ -212,6 +221,7 @@ export const Institute = feature("institute", {
     const book = s.activeBookId ? db.books.get(s.activeBookId) : undefined;
     const chapter = s.activeChapterId ? db.chapters.get(s.activeChapterId) : undefined;
     const beat = s.activeChapterId ? d.activeBeats[s.beatIndex] : undefined;
+    const approved = beat && approvedOf(beat);
 
     return (
       <Stack gap="none" height="fill" width="fill" onSize={(room) => a.resize(room)}>
@@ -224,7 +234,7 @@ export const Institute = feature("institute", {
             thoughtLog={chapter.thoughtLog}
             isTraceShown={isTraceShown(s.trace, chapter.status, d.activeBeats.length > 0)}
             hasControls={s.controls || !s.isPlaying}
-            beats={d.activeBeats}
+            beats={approved && s.isApproved ? d.activeBeats.with(s.beatIndex, approved) : d.activeBeats}
             beatIndex={s.beatIndex}
             atMs={s.atMs}
             isPlaying={s.isPlaying}
@@ -237,6 +247,7 @@ export const Institute = feature("institute", {
             onRetry={() => a.openChapter({ chapterId: chapter.id })}
             onPointer={() => { if (s.isPlaying) a.wake(); }}
             onToggle={() => a.togglePlay()}
+            onApprove={() => a.approve()}
             onRestart={() => a.restart()}
             onPickBeat={(index) => a.pickBeat({ index })}
             onSeekRatio={(ratio) => a.seekRatio({ ratio })}
@@ -268,8 +279,9 @@ export const Institute = feature("institute", {
           />
         )}
         {beat && beat.audioUrl && (
-          <Sound key={beat.id} src={beat.audioUrl} playing={s.isPlaying} at={s.atMs / 1000} rate={s.speed} />
+          <Sound key={beat.id} src={beat.audioUrl} playing={s.isPlaying && !s.isApproved} at={s.atMs / 1000} rate={s.speed} />
         )}
+        {approved && <Sound key={`${approved.id}-approved`} src={approved.audioUrl} playing={s.isPlaying && s.isApproved} at={s.atMs / 1000} rate={s.speed} />}
       </Stack>
     );
   },

@@ -1,5 +1,5 @@
 import type { TheaterBeat } from "./components/theater";
-import { holdOf, sceneOf } from "./scenes";
+import { askOf, holdOf, sceneOf } from "./scenes";
 import { parseScriptWords } from "./subtitles";
 
 /** How long the controls of a lesson stay after someone moves the pointer or presses a key. */
@@ -12,6 +12,8 @@ interface Player {
   beatIndex: number;
   atMs: number;
   isPlaying: boolean;
+  /** Whether the viewer pressed the button that this part asks them to press. */
+  isApproved: boolean;
 }
 
 export function durationOfBeat(beat: TheaterBeat | undefined): number {
@@ -36,6 +38,7 @@ export function start(s: Player, beats: readonly TheaterBeat[], index: number, n
   s.beatIndex = index;
   s.atMs = 0;
   s.isPlaying = true;
+  s.isApproved = false;
   greet(s, beats[index], now);
 }
 
@@ -48,4 +51,20 @@ export function toggle(s: Player, beat: TheaterBeat, now: number): void {
   }
   s.isPlaying = !s.isPlaying;
   if (s.isPlaying && s.atMs === 0) greet(s, beat, now);
+}
+
+/** Moves to a time. Before the question, nobody has answered it yet. */
+export function seek(s: Player, beat: TheaterBeat, atMs: number): void {
+  s.atMs = Math.round(Math.min(Math.max(atMs, 0), durationOfBeat(beat)));
+  const ask = askOf(beat);
+  if (ask && s.atMs < ask.to) s.isApproved = false;
+}
+
+/** The viewer pressed the button in time, so the narrator goes on at once. */
+export function approve(s: Player, beat: TheaterBeat): void {
+  const ask = askOf(beat);
+  if (!ask || s.atMs < ask.from || s.atMs >= ask.to) return;
+  s.isApproved = true;
+  s.atMs = ask.to;
+  s.isPlaying = true;
 }

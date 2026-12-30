@@ -16,7 +16,6 @@ export interface Setting {
   isNarrow: boolean;
   isStill?: boolean;
   part: { index: number; count: number };
-  isApproved?: boolean;
   /** Where the sound of this part is. Its pictures are beside it. */
   audioUrl: string;
   /** The real controls are there, so no picture of them is. */
@@ -55,7 +54,6 @@ export function shotOf(scene: Scene, setting: Setting): Shot {
     isStill,
     controls: placesOf(room, part.count),
     part,
-    isApproved: setting.isApproved ?? false,
     media: (name) => `${media}${name}.webp`,
     pen: new Pen([], stage.x + stage.width / 2, stage.y + stage.height / 2, k),
     p,
@@ -78,11 +76,26 @@ export function drawScene(scene: Scene, setting: Setting): Drawing[] {
   return shapes;
 }
 
-/** The silence in a part that ends when the viewer presses play. */
-export function holdOf(scene: Scene | undefined, beat: { text: string; timingsJson: string; durationMs: number }): { from: number; to: number } | undefined {
-  if (!scene?.hold) return undefined;
+type Beat = { text: string; timingsJson: string; durationMs: number };
+
+/** A part from its start, for the times of its words. */
+const startOf = (scene: Scene, beat: Beat): Shot => {
   const room = { width: 1280, height: 720 };
-  return scene.hold(shotOf(scene, { atMs: 0, ...timedPart(beat.text, beat.timingsJson, beat.durationMs), room, stage: { x: 0, y: 0, ...room }, isNarrow: false, part: { index: 0, count: 1 }, audioUrl: "" }));
+  return shotOf(scene, { atMs: 0, ...timedPart(beat.text, beat.timingsJson, beat.durationMs), room, stage: { x: 0, y: 0, ...room }, isNarrow: false, part: { index: 0, count: 1 }, audioUrl: "" });
+};
+
+/** The silence in a part that ends when the viewer presses play. */
+export const holdOf = (scene: Scene, beat: Beat): { from: number; to: number } | undefined => scene.hold?.(startOf(scene, beat));
+
+/** When the button of a part works. */
+export const askOf = (scene: Scene, beat: Beat): { from: number; to: number } | undefined => scene.ask?.during(startOf(scene, beat));
+
+/** The button that the viewer can press at one moment. */
+export function buttonOf(scene: Scene, setting: Setting): { label: string; place: Rect } | undefined {
+  const shot = shotOf(scene, setting);
+  const times = scene.ask?.during(shot);
+  if (!scene.ask || !times || setting.atMs < times.from || setting.atMs >= times.to) return undefined;
+  return { label: scene.ask.label, place: scene.ask.place(shot) };
 }
 
 /** The words of a part, and how long it is. */

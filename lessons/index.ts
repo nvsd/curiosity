@@ -13,6 +13,8 @@ import { oneThingPerTest } from "./one-thing-per-test";
 import oneThingPerTestVoice from "./one-thing-per-test.voice.json";
 import { finishItThenShowIt } from "./finish-it-then-show-it";
 import finishItThenShowItVoice from "./finish-it-then-show-it.voice.json";
+import { automateYourselfOut } from "./automate-yourself-out";
+import automateYourselfOutVoice from "./automate-yourself-out.voice.json";
 import type { Lesson, Voiced } from "./lesson";
 import { startWithTheOutcome } from "./start-with-the-outcome";
 import startWithTheOutcomeVoice from "./start-with-the-outcome.voice.json";
@@ -26,6 +28,7 @@ export const LESSONS: readonly Lesson[] = [
   haveTheAiCheckItsOwnWork,
   oneThingPerTest,
   finishItThenShowIt,
+  automateYourselfOut,
   doingThingsTwice,
 ];
 const VOICES: Record<string, Voiced> = {
@@ -36,6 +39,7 @@ const VOICES: Record<string, Voiced> = {
   ...haveTheAiCheckItsOwnWorkVoice,
   ...oneThingPerTestVoice,
   ...finishItThenShowItVoice,
+  ...automateYourselfOutVoice,
   ...doingThingsTwiceVoice,
 };
 

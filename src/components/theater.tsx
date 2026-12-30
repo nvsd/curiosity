@@ -1,6 +1,6 @@
 import { Canvas, clamp, type Drawing, IconButton, Press, Stack, Text } from "doomed";
 import { alarmAt, framesOf, parseExhibit } from "../exhibit";
-import { drawScene, sceneOf, wordsOf } from "../scenes";
+import { buttonOf, drawScene, sceneOf, wordsOf } from "../scenes";
 import { pageAt, parseScriptWords, subtitleAt } from "../subtitles";
 import { Bar } from "./bar";
 import "./icons";
@@ -45,6 +45,7 @@ export interface TheaterProps {
   onToggleTrace: () => void;
   onRetry: () => void;
   onToggle: () => void;
+  onApprove: () => void;
   onRestart: () => void;
   onPickBeat: (index: number) => void;
   onSeekRatio: (ratio: number) => void;
@@ -128,17 +129,6 @@ export function Theater(props: TheaterProps) {
   const roomForLesson = Math.max(320, roomHeight - TOP - BOTTOM);
   const wordsWidth = isNarrow ? width : Math.round(width * WORDS);
   const stageHeight = isNarrow ? Math.round(roomForLesson * 0.45) : roomForLesson;
-  const stage = (
-    <Stage
-      key="stage"
-      title={beat.title}
-      exhibit={exhibit}
-      frames={frames}
-      atMs={atMs}
-      width={isNarrow ? width : width - wordsWidth}
-      height={stageHeight}
-    />
-  );
   const setting = {
     atMs,
     durationMs,
@@ -151,6 +141,24 @@ export function Theater(props: TheaterProps) {
     audioUrl: beat.audioUrl,
     hasControls,
   };
+  const button = scene && buttonOf(scene, setting);
+  const stage = button ? (
+    <Stack key="stage" gap="none" width="fill" maxWidth={setting.stage.width} minHeight={stageHeight} padding={{ left: button.place.x - setting.stage.x, top: button.place.y - setting.stage.y }}>
+      <Stack direction="row">
+        <Press label={button.label} color="accent" onPress={props.onApprove} />
+      </Stack>
+    </Stack>
+  ) : (
+    <Stage
+      key="stage"
+      title={beat.title}
+      exhibit={exhibit}
+      frames={frames}
+      atMs={atMs}
+      width={isNarrow ? width : width - wordsWidth}
+      height={stageHeight}
+    />
+  );
   const { columns, lineHeight, gap, prompt: promptHeight } = measureTranscript(wordsWidth - SIDE * 4, !isNarrow);
   const look = scene && wordsOf(scene, setting);
   const isSubtitle = look?.isSubtitle ?? false;
