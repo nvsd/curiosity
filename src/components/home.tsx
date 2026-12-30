@@ -1,13 +1,10 @@
 import { Canvas, type Drawing, Input, Scroll, Stack, Text } from "doomed";
-import { clock, colorOf, COURSE, isInCourse, PAPER, QUIET } from "../course";
+import { clock, colorOf, COURSE, QUIET } from "../course";
 import { isPhone, marginOf, type PosterText, type Room } from "../poster";
 import { drawLabel } from "../type";
-import { Pill, Title } from "./drawn";
+import { Title } from "./drawn";
 import { Hero } from "./poster";
 import { Row } from "./row";
-
-/** What the field is called. */
-export const ASK = "What do you want to learn?";
 
 export interface HomeCourse {
   id: string;
@@ -24,13 +21,10 @@ export interface HomeCourse {
 }
 
 export interface HomeProps {
-  query: string;
   courses: readonly HomeCourse[];
   room: Room;
   /** What people point at, and how far its color has come, from 0 to 1. */
   lit: { id: string | null; far: number };
-  onQuery: (value: string) => void;
-  onGenerate: () => void;
   onOpen: (courseId: string, isTop: boolean) => void;
   onLight: (id: string | null) => void;
   onShortcuts: () => void;
@@ -52,12 +46,11 @@ export function heroText(courses: readonly HomeCourse[]): PosterText & { bookId?
   return { bookId: next.id, title: next.title, note: next.summary, color: colorOf(next.id), action: `${lessons.some(({ isDone }) => isDone) ? "Continue" : "Start"}, ${clock(next.durationMs)}` };
 }
 
-/** The next lesson, all of them, and a place to ask for something else. */
-export function Home({ query, courses, room, lit, onQuery, onGenerate, onOpen, onLight, onShortcuts }: HomeProps) {
+/** The next lesson, and all of them. */
+export function Home({ courses, room, lit, onOpen, onLight, onShortcuts }: HomeProps) {
   const side = marginOf(room);
   const isNarrow = isPhone(room);
   const lessons = COURSE.flatMap((id) => courses.find((course) => course.id === id) ?? []);
-  const more = courses.filter(({ id }) => !isInCourse(id));
   const done = lessons.filter(({ isDone }) => isDone).length;
   const minutes = Math.round(lessons.reduce((sum, { durationMs }) => sum + durationMs, 0) / 60000);
   const top = heroText(courses);
@@ -65,7 +58,7 @@ export function Home({ query, courses, room, lit, onQuery, onGenerate, onOpen, o
   const column = isNarrow ? side : Math.round(room.width * 0.25);
   const heading = Math.min(52, Math.max(32, room.width * 0.034));
 
-  const list = (name: string, items: readonly HomeCourse[], isLine: boolean) => {
+  const list = (name: string, items: readonly HomeCourse[]) => {
     const rows = items.map((course, i) => (
       <Row
         key={course.id}
@@ -76,8 +69,8 @@ export function Home({ query, courses, room, lit, onQuery, onGenerate, onOpen, o
         width={room.width - column}
         side={side}
         isDone={course.isDone}
-        isFirst={!isLine || course === lessons[0]}
-        isLast={!isLine || course === lessons.at(-1)}
+        isFirst={course === lessons[0]}
+        isLast={course === lessons.at(-1)}
         isWarning={course.status === "error"}
         lit={lit.id === course.id ? Math.max(0.01, lit.far) : 0}
         onOpen={() => onOpen(course.id, false)}
@@ -104,24 +97,14 @@ export function Home({ query, courses, room, lit, onQuery, onGenerate, onOpen, o
       <Stack gap="none" width="fill">
         <Hero text={top} room={room} onStart={() => top.bookId && onOpen(top.bookId, true)} onShortcuts={onShortcuts} />
         {lessons.length > 0 && (
-          <Stack gap="none" width="fill" padding={{ top: Math.round(Math.min(112, Math.max(56, room.height * 0.09))) }}>
+          <Stack gap="none" width="fill" padding={{ top: Math.round(Math.min(112, Math.max(56, room.height * 0.09))), bottom: Math.round(Math.min(112, Math.max(56, room.height * 0.09))) }}>
             <Stack gap="sm" width="fill" padding={{ x: side, bottom: isNarrow ? 8 : 36 }}>
               <Title text="Working with AI" size={heading} width={room.width - 2 * side} />
               <Text color="muted">{done > 0 ? `${done} of ${lessons.length} done` : `${lessons.length} lessons, ${minutes} minutes`}</Text>
             </Stack>
-            {groups.map(([name, items]) => list(name, items, true))}
+            {groups.map(([name, items]) => list(name, items))}
           </Stack>
         )}
-        <Stack gap="lg" width="fill" padding={{ x: side, top: Math.round(Math.min(150, Math.max(80, room.height * 0.13))), bottom: 56 }}>
-          <Title text="Learn something else" size={Math.min(92, Math.max(40, room.width * 0.06))} width={room.width - 2 * side} />
-          <Stack direction={isNarrow ? "column" : "row"} gap="md" align={isNarrow ? "start" : "center"} width="fill">
-            <Stack width="fill" backdrop={(size) => [{ box: true, x: 0, y: size.height - 2, width: size.width, height: 2, color: PAPER }]}>
-              <Input variant="plain" label={ASK} placeholder="Why bread rises" value={query} width="fill" onChange={onQuery} onSubmit={onGenerate} />
-            </Stack>
-            <Pill label="Make it" disabled={query.trim().length === 0} onPress={onGenerate} />
-          </Stack>
-        </Stack>
-        {more.length > 0 && <Stack padding={{ bottom: 88 }}>{list("More", more, false)}</Stack>}
       </Stack>
     </Scroll>
   );
