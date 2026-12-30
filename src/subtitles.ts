@@ -116,6 +116,14 @@ function linesOf(words: readonly TimedWord[], columns: number): number {
 /** A new page is there this long before its first word. */
 const TURN_MS = 260;
 
+/** The paragraph that is said now, for words over a film. */
+export function subtitleAt(words: readonly TimedWord[], atMs: number): TimedWord[] {
+  for (const paragraph of Map.groupBy(words, (word) => word.paragraph).values()) {
+    if (atMs >= paragraph[0]!.start - 150 && atMs <= paragraph[paragraph.length - 1]!.end + 900) return paragraph;
+  }
+  return [];
+}
+
 /** The paragraphs that fit in a height, around what is said now. Long parts turn pages, so nothing is ever cut off. */
 export function pageAt(words: readonly TimedWord[], atMs: number, columns: number, height: number, lineHeight: number, gap: number): TimedWord[] {
   let page: TimedWord[] = [];

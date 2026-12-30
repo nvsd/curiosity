@@ -37,11 +37,11 @@ function inkOf(word: TimedWord, next: TimedWord | undefined, atMs: number): "mut
 export function Transcript({ words, atMs, isLarge, prompt, onPrompt, side, look }: TranscriptProps) {
   const paragraphs = Map.groupBy(words, ({ paragraph }) => paragraph);
   return (
-    <Stack label="Transcript" gap="lg" width="fill" maxWidth={WIDEST + side * 2}>
+    <Stack label="Transcript" gap="lg" width={look?.isSubtitle ? undefined : "fill"} maxWidth={WIDEST + side * 2}>
       {[...paragraphs].map(([paragraph, spoken]) => {
         const shift = clamp(look?.shift?.(paragraph) ?? 0, -side, side);
         return (
-        <Stack key={paragraph} width="fill" padding={{ left: side + shift, right: side - shift }}>
+        <Stack key={paragraph} width={look?.isSubtitle ? undefined : "fill"} padding={{ left: side + shift, right: side - shift }}>
         <Text size={isLarge ? "md" : "sm"} mono lineHeight={isLarge ? LINE.large : LINE.small}>
           {spoken.map((word, i) => (
             <Text key={word.index} color={inkOf(word, spoken[i + 1], atMs)} weight={word.strong ? "bold" : undefined}>

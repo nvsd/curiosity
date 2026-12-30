@@ -11,6 +11,8 @@ import { haveTheAiCheckItsOwnWork } from "./have-the-ai-check-its-own-work";
 import haveTheAiCheckItsOwnWorkVoice from "./have-the-ai-check-its-own-work.voice.json";
 import { oneThingPerTest } from "./one-thing-per-test";
 import oneThingPerTestVoice from "./one-thing-per-test.voice.json";
+import { finishItThenShowIt } from "./finish-it-then-show-it";
+import finishItThenShowItVoice from "./finish-it-then-show-it.voice.json";
 import type { Lesson, Voiced } from "./lesson";
 import { startWithTheOutcome } from "./start-with-the-outcome";
 import startWithTheOutcomeVoice from "./start-with-the-outcome.voice.json";
@@ -23,6 +25,7 @@ export const LESSONS: readonly Lesson[] = [
   mockItUpThenShipIt,
   haveTheAiCheckItsOwnWork,
   oneThingPerTest,
+  finishItThenShowIt,
   doingThingsTwice,
 ];
 const VOICES: Record<string, Voiced> = {
@@ -32,6 +35,7 @@ const VOICES: Record<string, Voiced> = {
   ...mockItUpThenShipItVoice,
   ...haveTheAiCheckItsOwnWorkVoice,
   ...oneThingPerTestVoice,
+  ...finishItThenShowItVoice,
   ...doingThingsTwiceVoice,
 };
 

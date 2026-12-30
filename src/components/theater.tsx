@@ -1,7 +1,7 @@
 import { Canvas, clamp, type Drawing, IconButton, Press, Stack, Text } from "doomed";
 import { alarmAt, framesOf, parseExhibit } from "../exhibit";
 import { drawScene, sceneOf, wordsOf } from "../scenes";
-import { pageAt, parseScriptWords } from "../subtitles";
+import { pageAt, parseScriptWords, subtitleAt } from "../subtitles";
 import { Bar } from "./bar";
 import "./icons";
 import { Stage } from "./stage";
@@ -139,8 +139,6 @@ export function Theater(props: TheaterProps) {
       height={stageHeight}
     />
   );
-  const { columns, lineHeight, gap, prompt: promptHeight } = measureTranscript(wordsWidth - SIDE * 4, !isNarrow);
-  const shown = scene ? pageAt(words, atMs, columns, roomForLesson - (isNarrow ? stageHeight : 0) - promptHeight, lineHeight, gap) : words;
   const setting = {
     atMs,
     durationMs,
@@ -153,9 +151,13 @@ export function Theater(props: TheaterProps) {
     audioUrl: beat.audioUrl,
     hasControls,
   };
+  const { columns, lineHeight, gap, prompt: promptHeight } = measureTranscript(wordsWidth - SIDE * 4, !isNarrow);
+  const look = scene && wordsOf(scene, setting);
+  const isSubtitle = look?.isSubtitle ?? false;
+  const shown = isSubtitle ? subtitleAt(words, atMs) : scene ? pageAt(words, atMs, columns, roomForLesson - (isNarrow ? stageHeight : 0) - promptHeight, lineHeight, gap) : words;
   const spoken = (
-    <Stack key="words" width="fill" maxWidth={wordsWidth}>
-      <Transcript words={shown} atMs={atMs} isLarge={!isNarrow} prompt={prompt} onPrompt={props.onToggle} side={SIDE * 2} look={scene && wordsOf(scene, setting)} />
+    <Stack key="words" width="fill" maxWidth={isSubtitle ? width : wordsWidth} align={isSubtitle ? "center" : "start"}>
+      <Transcript words={shown} atMs={atMs} isLarge={!isNarrow} prompt={prompt} onPrompt={props.onToggle} side={SIDE * 2} look={look} />
     </Stack>
   );
   const trackWidth = width - 2 * SIDE;
@@ -187,6 +189,10 @@ export function Theater(props: TheaterProps) {
       {isTraceShown && isNarrow ? (
         <Stack height="fill" width="fill" padding={{ x: SIDE }}>
           {trace}
+        </Stack>
+      ) : isSubtitle ? (
+        <Stack gap="none" justify="end" height="fill" width="fill">
+          {spoken}
         </Stack>
       ) : (
         <Stack direction={isNarrow ? "column" : "row"} gap="none" align="center" height="fill" width="fill">

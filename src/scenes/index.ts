@@ -3,6 +3,7 @@ import { lookAtWhatAlreadyExists } from "./look-at-what-already-exists";
 import { mockItUpThenShipIt } from "./mock-it-up-then-ship-it";
 import { haveTheAiCheckItsOwnWork } from "./have-the-ai-check-its-own-work";
 import { oneThingPerTest } from "./one-thing-per-test";
+import { finishItThenShowIt } from "./finish-it-then-show-it";
 import type { Scene } from "./scene";
 import { holdOf as holdIn } from "./shot";
 
@@ -16,6 +17,7 @@ export const SCENES: Record<string, Scene> = {
   ...mockItUpThenShipIt,
   ...haveTheAiCheckItsOwnWork,
   ...oneThingPerTest,
+  ...finishItThenShowIt,
 };
 
 /** The scene that a part names, if it names one. */
