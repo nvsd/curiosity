@@ -1,13 +1,14 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SyncServer } from "doomed/server";
-import { parseMotionScene } from "../src/motion";
+import { parseExhibit, problemsOf } from "../src/exhibit";
 import { parseScriptWords } from "../src/subtitles";
-import type { instituteSync } from "../src/sync";
+import { type instituteSync, titleOf } from "../src/sync";
 import { alignScriptTimings } from "./align";
 import {
   createGeminiClient,
-  researchBookWithNeon,
+  type PlannedChapter,
+  researchCourseWithNeon,
   type ResearchedChapter,
   researchChapterWithNeon,
 } from "./gemini";
@@ -36,28 +37,27 @@ function commit(
   );
 }
 
-/** Stage 1: Researches the real book chapters and canonical concept glossary via Gemini Neon. */
-export async function runBookResearchPipeline(
+/** Stage 1: Plans the chapters for what someone typed or pasted. */
+export async function runCourseResearchPipeline(
   syncServer: SyncServer<typeof instituteSync>,
   bookId: string,
   query: string,
   baseUrl: string,
 ): Promise<void> {
   mkdirSync(MEDIA_DIR, { recursive: true });
-  let title = query;
-  let author = "";
+  let title = titleOf(query);
   let summary = "";
   let conceptGlossary = "";
   let thoughtLog = "";
 
-  const commitBook = (status: "researching" | "ready" | "error", progress = "", error = "") =>
+  const commitCourse = (status: "researching" | "ready" | "error", progress = "", error = "") =>
     commit(syncServer, "updateBook", {
       id: bookId,
       title,
-      author,
+      author: "",
       summary,
       characterBible: conceptGlossary,
-      worldStyle: "OP-OLED Motion System",
+      worldStyle: "",
       castImageUrl: "",
       thoughtLog,
       status,
@@ -87,39 +87,46 @@ export async function runBookResearchPipeline(
 
   try {
     const ai = createGeminiClient();
-    const researched = await researchBookWithNeon(
+    const researched = await researchCourseWithNeon(
       ai,
       query,
       (thoughts) => {
         thoughtLog = thoughts;
-        commitBook("researching", "Researching…");
+        commitCourse("researching", "Researching…");
       },
       (plan) => {
         title = plan.title || title;
-        author = plan.author || author;
         summary = plan.summary || summary;
         conceptGlossary = plan.conceptGlossary || conceptGlossary;
         outlineChapters(plan.chapters);
-        commitBook("researching", "Writing the study plan…");
+        commitCourse("researching", "Writing the study plan…");
       },
     );
 
-    title = researched.title || query;
-    author = researched.author || "";
+    title = researched.title || title;
     summary = researched.summary || "";
     conceptGlossary = researched.conceptGlossary || "";
     outlineChapters(researched.chapters);
-    commitBook("ready");
+    commitCourse("ready");
 
     const first = syncServer.backend.getRecord("chapters", chapterId(0)) as { status?: string } | undefined;
     if (first?.status === "outlined") void runChapterPipeline(syncServer, bookId, chapterId(0), baseUrl);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    commitBook("error", "", message);
+    commitCourse("error", "", message);
   }
 }
 
-/** Stage 2: Deep-researches a chapter, emits relational MotionScenes immediately, then voices & word-aligns in parallel. */
+/** What a planned chapter gets wrong, so that the model can fix it. */
+function chapterProblems({ beats }: PlannedChapter): string[] {
+  return beats.flatMap(({ title, text, exhibit }) => {
+    const parsed = parseExhibit(JSON.stringify(exhibit));
+    if (!parsed) return [`"${title}": the exhibit isn't complete.`];
+    return problemsOf(parsed, parseScriptWords(text).words).map((problem) => `"${title}": ${problem}`);
+  });
+}
+
+/** Stage 2: Deep-researches a chapter, writes its parts, then voices and word-aligns them in parallel. */
 export async function runChapterPipeline(
   syncServer: SyncServer<typeof instituteSync>,
   bookId: string,
@@ -148,55 +155,50 @@ export async function runChapterPipeline(
       error: "",
     });
 
-    const planned = await researchChapterWithNeon(
-      ai,
-      {
-        title: String(book.title || book.query),
-        author: String(book.author || ""),
-        conceptGlossary: String(book.characterBible || ""),
-      },
-      { number: Number(chapter.number) || 1, title: String(chapter.title), summary },
-      (thoughts) => {
-        thoughtLog = thoughts;
-        commit(syncServer, "upsertChapter", {
-          id: chapterId,
-          bookId,
-          number: Number(chapter.number) || 1,
-          title: String(chapter.title),
-          summary,
-          thoughtLog,
-          status: "researching",
-          progress: "Researching…",
-          error: "",
-        });
-      },
-    );
+    const research = (problems: readonly string[]) =>
+      researchChapterWithNeon(
+        ai,
+        {
+          asked: String(book.query || book.title),
+          title: String(book.title),
+          conceptGlossary: String(book.characterBible || ""),
+        },
+        { number: Number(chapter.number) || 1, title: String(chapter.title), summary },
+        (thoughts) => {
+          thoughtLog = thoughts;
+          commit(syncServer, "upsertChapter", {
+            id: chapterId,
+            bookId,
+            number: Number(chapter.number) || 1,
+            title: String(chapter.title),
+            summary,
+            thoughtLog,
+            status: "researching",
+            progress: "Researching…",
+            error: "",
+          });
+        },
+        problems,
+      );
+    let planned = await research([]);
+    const problems = chapterProblems(planned);
+    if (problems.length > 0) {
+      const again = await research(problems);
+      if (chapterProblems(again).length < problems.length) planned = again;
+    }
 
     if (planned.chapterSummary) summary = planned.chapterSummary;
 
-    const beats = planned.beats.map((b, order) => {
-      const sanitized = parseMotionScene(JSON.stringify(b.scene));
-      const sceneJson = sanitized
-        ? JSON.stringify(sanitized)
-        : JSON.stringify({
-            kind: "flow",
-            kicker: b.title.toUpperCase(),
-            steps: [
-              { label: b.title, sub: summary.slice(0, 48), tone: "accent" },
-              { label: "Key Takeaway", sub: "Synced to narration", tone: "info" },
-            ],
-          });
-      return {
-        id: `${chapterId}-b${order + 1}`,
-        order,
-        title: b.title,
-        text: b.text,
-        sceneJson,
-        durationMs: parseScriptWords(b.text).durationMs,
-      };
-    });
+    const beats = planned.beats.map((b, order) => ({
+      id: `${chapterId}-b${order + 1}`,
+      order,
+      title: b.title,
+      text: b.text,
+      exhibitJson: JSON.stringify(b.exhibit),
+      durationMs: parseScriptWords(b.text).durationMs,
+    }));
 
-    // Commit every beat's MotionScene right away so the 120fps OLED stage is immediately playable
+    // Commit every part right away, so people can read it before it has a voice
     for (const b of beats) {
       commit(syncServer, "upsertBeat", {
         id: b.id,
@@ -207,7 +209,7 @@ export async function runChapterPipeline(
         text: b.text,
         imagePrompt: "",
         imageUrl: "",
-        layersJson: b.sceneJson,
+        layersJson: b.exhibitJson,
         audioUrl: "",
         timingsJson: "[]",
         durationMs: b.durationMs,
@@ -264,7 +266,7 @@ export async function runChapterPipeline(
           text: b.text,
           imagePrompt: "",
           imageUrl: "",
-          layersJson: b.sceneJson,
+          layersJson: b.exhibitJson,
           audioUrl,
           timingsJson,
           durationMs,

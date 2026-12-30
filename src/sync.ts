@@ -1,5 +1,14 @@
 import { choice, collection, defineSync, flag, number, text } from "doomed";
 
+const MOST_TITLE = 80;
+
+/** What to call something until it has a title. People may have pasted a whole page. */
+export function titleOf(query: string): string {
+  const line = query.trim().split("\n")[0]!.trim();
+  return line.length > MOST_TITLE ? `${line.slice(0, MOST_TITLE).trimEnd()}…` : line;
+}
+
+/** Something that people want to learn. The names in the database are from when that could only be a book. */
 export const Book = collection("books", {
   query: text(),
   title: text(),
@@ -71,7 +80,7 @@ export const instituteSync = defineSync({
         tx.books.put({
           id,
           query: clean,
-          title: clean,
+          title: titleOf(clean),
           author: "",
           summary: "",
           characterBible: "",

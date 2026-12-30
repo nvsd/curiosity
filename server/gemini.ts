@@ -1,7 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
-import type { MotionScene } from "../src/motion";
+import type { Exhibit } from "../src/exhibit";
 import { parseOffsetMs, type RawWordTiming } from "./align";
-import { type PartialBook, readPartialBook } from "./partial";
+import { type PartialCourse, readPartialCourse } from "./partial";
+import { CHAPTER_SCHEMA, chapterPrompt, coursePrompt, NARRATOR } from "./teach";
 
 export interface ResearchedChapter {
   number: number;
@@ -9,9 +10,8 @@ export interface ResearchedChapter {
   summary: string;
 }
 
-export interface ResearchedBook {
+export interface ResearchedCourse {
   title: string;
-  author: string;
   summary: string;
   conceptGlossary: string;
   chapters: ResearchedChapter[];
@@ -20,7 +20,7 @@ export interface ResearchedBook {
 export interface PlannedBeat {
   title: string;
   text: string;
-  scene: MotionScene;
+  exhibit: Exhibit;
 }
 
 export interface PlannedChapter {
@@ -43,218 +43,30 @@ export function createGeminiClient(): GoogleGenAI {
   });
 }
 
-const BOOK_SCHEMA = {
+const COURSE_SCHEMA = {
   type: "object",
   properties: {
-    title: { type: "string", description: "Exact published book title (or clean title if a topic)" },
-    author: { type: "string", description: "Author name (or empty string)" },
-    summary: { type: "string", description: "Quiet one-sentence thesis of the book" },
+    title: { type: "string", description: "A short, plain title for what they want to learn: 2 to 8 words." },
+    summary: { type: "string", description: "One plain sentence on what people can do or see afterwards." },
     conceptGlossary: {
       type: "string",
-      description:
-        "3 to 5 recurring canonical terms/laws from this book (separated by ' · ') so every chapter uses exact consistent terminology.",
+      description: "3 to 5 terms that the source or the subject itself uses, separated by ' · '.",
     },
     chapters: {
       type: "array",
-      description: "The book's actual table of contents chapters (up to 14 chapters; 4-6 if a general topic).",
+      description: "The chapters, in the order that teaches best. As few as the subject needs: 1 for a single idea, at most 14.",
       items: {
         type: "object",
         properties: {
           number: { type: "number" },
           title: { type: "string" },
-          summary: { type: "string", description: "One crisp sentence on what this actual chapter proves or argues." },
+          summary: { type: "string", description: "One plain sentence on what this chapter shows." },
         },
         required: ["number", "title", "summary"],
       },
     },
   },
-  required: ["title", "author", "summary", "conceptGlossary", "chapters"],
-};
-
-const TONE_ENUM = ["accent", "success", "info", "warning", "danger", "neutral"];
-
-const SCENE_SCHEMA = {
-  type: "object",
-  description:
-    "Relational motion-graphics scene spec. Pick the single best `kind` for this beat's mental model and populate ONLY the fields for that `kind`. Keep all labels crisp (2-5 words) and tie `enterOn`/`focusOn`/`rejectOn` to exact lowercase words from `text`.",
-  properties: {
-    kind: {
-      type: "string",
-      enum: ["flow", "contrast", "bars", "matrix", "stack", "timeline"],
-      description:
-        "flow = 2-4 step causal chain or feedback loop; contrast = Myth vs Reality or A vs B split; bars = 3-5 comparative metrics/distributions; matrix = 2x2 framework with optional quadrant shift; stack = 3-4 layered hierarchy; timeline = 3-4 chronological phases/experiments.",
-    },
-    kicker: { type: "string", description: "Short uppercase header label (2-4 words, e.g. 'DOUBLE JEOPARDY LAW')" },
-    // flow
-    steps: {
-      type: "array",
-      description: "For kind='flow': 2 to 4 sequential steps.",
-      items: {
-        type: "object",
-        properties: {
-          label: { type: "string", description: "2-4 words" },
-          sub: { type: "string", description: "Short crisp subtitle (<= 7 words)" },
-          metric: { type: "string", description: "Optional compact readout like '2.4x' or '+40%'" },
-          tone: { type: "string", enum: TONE_ENUM },
-          enterOn: { type: "string", description: "Exact lowercase word from beat `text` when this step springs in" },
-          focusOn: { type: "string", description: "Optional later word from `text` that spotlights this step" },
-          rejectOn: { type: "string", description: "Optional word from `text` if this step is a myth that gets struck out" },
-        },
-        required: ["label"],
-      },
-    },
-    loopLabel: { type: "string", description: "Optional for kind='flow': short label on a feedback return arc" },
-    // contrast
-    connector: { type: "string", enum: ["vs", "arrow"], description: "For kind='contrast'" },
-    left: {
-      type: "object",
-      description: "For kind='contrast': left side (myth, naive model, or baseline).",
-      properties: {
-        label: { type: "string" },
-        metric: { type: "string", description: "Optional big readout like '12%' or 'MYTH'" },
-        tone: { type: "string", enum: TONE_ENUM },
-        rejectOn: { type: "string", description: "Word from `text` when left side gets dimmed and struck out" },
-        items: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              text: { type: "string", description: "Concise bullet (<= 8 words)" },
-              enterOn: { type: "string" },
-            },
-            required: ["text"],
-          },
-        },
-      },
-      required: ["label", "items"],
-    },
-    right: {
-      type: "object",
-      description: "For kind='contrast': right side (evidence, reality, or better model).",
-      properties: {
-        label: { type: "string" },
-        metric: { type: "string", description: "Optional big readout like '88%' or 'REALITY'" },
-        tone: { type: "string", enum: TONE_ENUM },
-        enterOn: { type: "string", description: "Word from `text` when right side surges in" },
-        items: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              text: { type: "string", description: "Concise bullet (<= 8 words)" },
-              enterOn: { type: "string" },
-            },
-            required: ["text"],
-          },
-        },
-      },
-      required: ["label", "items"],
-    },
-    // bars
-    unit: { type: "string", description: "Optional for kind='bars' (e.g. '%', 'x')" },
-    bars: {
-      type: "array",
-      description: "For kind='bars': 3 to 5 horizontal precision meters.",
-      items: {
-        type: "object",
-        properties: {
-          label: { type: "string", description: "Short row label (2-4 words)" },
-          value: { type: "number", description: "Relative bar fill length from 8 to 100" },
-          displayValue: { type: "string", description: "Formatted readout e.g. '80%', '4.2x', '$1.2B'" },
-          sub: { type: "string", description: "Optional short micro-caption" },
-          tone: { type: "string", enum: TONE_ENUM },
-          enterOn: { type: "string" },
-          focusOn: { type: "string" },
-        },
-        required: ["label", "value"],
-      },
-    },
-    // matrix
-    xLow: { type: "string", description: "For kind='matrix': left axis label" },
-    xHigh: { type: "string", description: "For kind='matrix': right axis label" },
-    yLow: { type: "string", description: "For kind='matrix': bottom axis label" },
-    yHigh: { type: "string", description: "For kind='matrix': top axis label" },
-    points: {
-      type: "array",
-      description: "For kind='matrix': 2 to 4 quadrant cards.",
-      items: {
-        type: "object",
-        properties: {
-          quadrant: { type: "string", enum: ["tl", "tr", "bl", "br"] },
-          label: { type: "string" },
-          sub: { type: "string" },
-          metric: { type: "string" },
-          tone: { type: "string", enum: TONE_ENUM },
-          enterOn: { type: "string" },
-          focusOn: { type: "string" },
-        },
-        required: ["quadrant", "label"],
-      },
-    },
-    shiftFrom: { type: "string", enum: ["tl", "tr", "bl", "br"] },
-    shiftTo: { type: "string", enum: ["tl", "tr", "bl", "br"] },
-    shiftOn: { type: "string" },
-    // stack
-    direction: { type: "string", enum: ["bottom-up", "top-down"] },
-    layers: {
-      type: "array",
-      description: "For kind='stack': 3 to 4 stacked foundation/hierarchy layers.",
-      items: {
-        type: "object",
-        properties: {
-          label: { type: "string" },
-          sub: { type: "string" },
-          metric: { type: "string" },
-          tone: { type: "string", enum: TONE_ENUM },
-          enterOn: { type: "string" },
-          focusOn: { type: "string" },
-        },
-        required: ["label"],
-      },
-    },
-    // timeline
-    stops: {
-      type: "array",
-      description: "For kind='timeline': 3 to 4 sequential phases or historical/experimental stages.",
-      items: {
-        type: "object",
-        properties: {
-          marker: { type: "string", description: "Compact tag like '01', '1965', 'DAY 1'" },
-          label: { type: "string" },
-          sub: { type: "string" },
-          tone: { type: "string", enum: TONE_ENUM },
-          enterOn: { type: "string" },
-        },
-        required: ["marker", "label"],
-      },
-    },
-  },
-  required: ["kind", "kicker"],
-};
-
-const CHAPTER_SCHEMA = {
-  type: "object",
-  properties: {
-    chapterSummary: { type: "string", description: "One-sentence takeaway for this chapter." },
-    beats: {
-      type: "array",
-      description: "3 to 4 micro-segmented motion-graphics beats teaching this chapter's real studies, data, and mental models.",
-      items: {
-        type: "object",
-        properties: {
-          title: { type: "string", description: "Short beat title (2-5 words)" },
-          text: {
-            type: "string",
-            description:
-              "Spoken narration: 45-75 words, short conversational sentences (avg <=12 words). Use *word* sparingly for emphasis and `display|spoken` for ratios/symbols. Ground in the real chapter's facts and evidence.",
-          },
-          scene: SCENE_SCHEMA,
-        },
-        required: ["title", "text", "scene"],
-      },
-    },
-  },
-  required: ["chapterSummary", "beats"],
+  required: ["title", "summary", "conceptGlossary", "chapters"],
 };
 
 async function streamNeonJson<T>(
@@ -320,39 +132,24 @@ async function streamNeonJson<T>(
   return JSON.parse(jsonText) as T;
 }
 
-export async function researchBookWithNeon(
+export async function researchCourseWithNeon(
   ai: GoogleGenAI,
   query: string,
   onThought: (thoughtLog: string) => void,
-  onPlan: (plan: PartialBook) => void,
-): Promise<ResearchedBook> {
-  const prompt = `Research this book or topic using Google Search: "${query}".
-
-If it is a real published book, look up its ACTUAL table of contents, real chapter titles, real author, and the core empirical findings or arguments of each chapter. Do not invent fake chapters.
-
-Also extract a concise 3-5 term \`conceptGlossary\` of the book's canonical laws/terms so every chapter's motion graphics stay 100% consistent in terminology.`;
-
-  return streamNeonJson<ResearchedBook>(ai, prompt, BOOK_SCHEMA, onThought, (json) => onPlan(readPartialBook(json)));
+  onPlan: (plan: PartialCourse) => void,
+): Promise<ResearchedCourse> {
+  return streamNeonJson<ResearchedCourse>(ai, coursePrompt(query), COURSE_SCHEMA, onThought, (json) => onPlan(readPartialCourse(json)));
 }
 
 export async function researchChapterWithNeon(
   ai: GoogleGenAI,
-  book: { title: string; author: string; conceptGlossary: string },
+  course: { asked: string; title: string; conceptGlossary: string },
   chapter: { number: number; title: string; summary: string },
   onThought: (thoughtLog: string) => void,
+  /** What was wrong with the last try. */
+  problems: readonly string[] = [],
 ): Promise<PlannedChapter> {
-  const prompt = `Research Chapter ${chapter.number}: "${chapter.title}" from "${book.title}"${book.author ? ` by ${book.author}` : ""} using Google Search.
-
-Chapter focus: ${chapter.summary}
-Book canonical vocabulary: ${book.conceptGlossary || book.title}
-
-Choreograph 3 to 4 crisp voice-narrated motion-graphics beats (like effect.institute on a Teenage Engineering OLED display) teaching the REAL evidence, studies, and mental models from this chapter:
-- Write for the ear (45-75 words per beat, punchy short sentences).
-- Pick a DIFFERENT \`scene.kind\` across consecutive beats when possible (\`contrast\`, \`bars\`, \`flow\`, \`matrix\`, \`stack\`, \`timeline\`) so the chapter feels dynamic yet visually 100% consistent.
-- Every element's \`enterOn\`, \`focusOn\`, or \`rejectOn\` MUST be an exact single lowercase word that actually appears in that beat's \`text\`, ordered chronologically so the graphic animates in lockstep with the voice!
-- Use \`tone: "accent"\` for the single most important takeaway element in each scene, \`"success"\` for proven gains, \`"danger"\` for myths/penalties, \`"info"\` for mechanisms, and \`"neutral"\` for baselines.
-- Keep labels super terse (2-4 words) and subtitles <= 7 words so the OLED layout breathes.`;
-
+  const prompt = chapterPrompt(course, chapter, problems);
   return streamNeonJson<PlannedChapter>(ai, prompt, CHAPTER_SCHEMA, onThought);
 }
 
@@ -373,7 +170,7 @@ export async function generateGoogleVoice(
             annotations: [
               {
                 type: "speech_metadata",
-                style: "calm, warm, unhurried narrator speaking clearly with natural conversational pauses",
+                style: NARRATOR,
               },
             ],
           },

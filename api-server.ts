@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createSyncServer, sqliteSyncBackend, SYNC_CORS_HEADERS } from "doomed/server";
-import { runBookResearchPipeline, runChapterPipeline } from "./server/pipeline";
+import { starterLibrary } from "./lessons";
+import { runCourseResearchPipeline, runChapterPipeline } from "./server/pipeline";
 import { hasElevenLabsKey } from "./server/voice";
 import { instituteSync } from "./src/sync";
 
@@ -30,22 +31,30 @@ const PORT = Number(process.env.PORT || 4200);
 const BASE_URL = `http://localhost:${PORT}`;
 const DIST_DIR = join(import.meta.dir, "dist");
 const MEDIA_DIR = join(DIST_DIR, "media");
+/** Voices of the lessons that come with the app. */
+const LESSON_MEDIA_DIR = join(import.meta.dir, "lessons", "media");
 mkdirSync(MEDIA_DIR, { recursive: true });
 
 const activeBooks = new Set<string>();
 const activeChapters = new Set<string>();
 
+const backend = sqliteSyncBackend(process.env.CURIOSITY_DB || join(DIST_DIR, "curiosity.db"));
+// A library that is older than a lesson gets that lesson too. What people already have stays as it is.
+backend.transaction(() => {
+  for (const [name, rows] of Object.entries(starterLibrary(`${BASE_URL}/media`))) {
+    for (const row of rows) if (!backend.getRecord(name, row.id)) backend.putRecord(name, row, backend.nextVersion());
+  }
+});
+
 const syncServer = createSyncServer(instituteSync, {
-  backend: sqliteSyncBackend(join(DIST_DIR, "institute-v2.db"), {
-    seed: { books: [], chapters: [], beats: [] },
-  }),
+  backend,
   mutators: {
     requestBook: (tx, input, ctx) => {
       instituteSync.mutators.requestBook.run(tx, input, ctx);
       if (!activeBooks.has(input.id)) {
         activeBooks.add(input.id);
         queueMicrotask(() => {
-          void runBookResearchPipeline(syncServer, input.id, input.query, BASE_URL).finally(() =>
+          void runCourseResearchPipeline(syncServer, input.id, input.query, BASE_URL).finally(() =>
             activeBooks.delete(input.id),
           );
         });
@@ -70,6 +79,7 @@ const MIME: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".wav": "audio/wav",
   ".mp3": "audio/mpeg",
+  ".webp": "image/webp",
 };
 
 const server = Bun.serve({
@@ -80,8 +90,8 @@ const server = Bun.serve({
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: SYNC_CORS_HEADERS });
     if (url.pathname.startsWith("/media/")) {
       const fileName = basename(url.pathname);
-      const filePath = join(MEDIA_DIR, fileName);
-      if (existsSync(filePath)) {
+      const filePath = [MEDIA_DIR, LESSON_MEDIA_DIR].map((dir) => join(dir, fileName)).find((path) => existsSync(path));
+      if (filePath) {
         const ext = fileName.slice(fileName.lastIndexOf(".")).toLowerCase();
         return new Response(Bun.file(filePath), {
           headers: { "Content-Type": MIME[ext] ?? "application/octet-stream", ...SYNC_CORS_HEADERS },

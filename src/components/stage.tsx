@@ -1,27 +1,18 @@
-import { Canvas, type Drawing } from "doomed";
-import { buildMotionShapes, parseMotionScene } from "../motion";
-import { enlarge, isRoomy, LARGER } from "../motion/enlarge";
-import type { TimedWord } from "../subtitles";
+import { Canvas } from "doomed";
+import type { Exhibit, Frame } from "../exhibit";
+import { drawExhibit } from "../exhibit-draw";
 
-export interface AnimatedStageProps {
+export interface StageProps {
   title: string;
-  layersJson: string;
-  words: readonly TimedWord[];
-  durationMs: number;
+  exhibit: Exhibit | null;
+  frames: readonly Frame[];
   atMs: number;
   width: number;
   height: number;
 }
 
-const standby = (width: number, height: number, title: string): Drawing[] => [
-  { x: width / 2, y: height / 2 - 24, text: title, size: "lg", color: "text", align: "center" },
-  { x: width / 2, y: height / 2 + 8, text: "Drawing this part…", size: "sm", color: "muted", align: "center" },
-];
-
-/** The animation. It has no frame, so it and the subtitles are one picture. */
-export function AnimatedStage({ title, layersJson, words, durationMs, atMs, width, height }: AnimatedStageProps) {
-  const scene = parseMotionScene(layersJson);
-  const draw = (w: number, h: number) => (scene ? buildMotionShapes(scene, w, h, words, durationMs, atMs) : standby(w, h, title));
-  const shapes = isRoomy(width, height) ? enlarge(draw(width / LARGER, height / LARGER)) : draw(width, height);
+/** The thing the narrator talks about. */
+export function Stage({ title, exhibit, frames, atMs, width, height }: StageProps) {
+  const shapes = exhibit ? drawExhibit(exhibit, frames, width, height, atMs) : [];
   return <Canvas plain label={title} width={width} height={height} shapes={shapes} />;
 }

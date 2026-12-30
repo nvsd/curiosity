@@ -11,12 +11,14 @@
     "jsxImportSource": "doomed",
     "strict": true,
     "noUncheckedIndexedAccess": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true
   },
   "include": [
     "src",
     "server",
+    "lessons",
     "*.ts"
   ]
 }

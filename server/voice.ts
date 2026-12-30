@@ -2,8 +2,8 @@ import type { GoogleGenAI } from "@google/genai";
 import type { RawWordTiming } from "./align";
 import { generateGoogleVoice, transcribeWordTimings } from "./gemini";
 
-const DEFAULT_ELEVENLABS_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb"; // George — calm, warm editorial narrator
-const DEFAULT_ELEVENLABS_MODEL_ID = "eleven_multilingual_v2";
+const DEFAULT_ELEVENLABS_VOICE_ID = "xYa75LlayhWHCRl1yJSH"; // Melissa: warm, close American
+const DEFAULT_ELEVENLABS_MODEL_ID = "eleven_v4";
 
 export interface ElevenLabsAlignment {
   characters: string[];
@@ -89,8 +89,6 @@ export async function generateElevenLabsVoice(
       voice_settings: {
         stability: 0.55,
         similarity_boost: 0.78,
-        style: 0.15,
-        use_speaker_boost: true,
       },
     }),
   });
