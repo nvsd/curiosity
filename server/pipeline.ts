@@ -12,9 +12,11 @@ import {
   type ResearchedChapter,
   researchChapterWithNeon,
 } from "./gemini";
+import { keysReady } from "./keys";
 import { synthesizeVoice } from "./voice";
 
 const MEDIA_DIR = join(import.meta.dir, "..", "dist", "media");
+const WAITING = "Waiting for your keys. Unlock 1Password and approve the request.";
 let serverMutationSeq = 1;
 /** New for each start. The database remembers how far each client counted, and drops what it counted before. */
 const PIPELINE_CLIENT = `gemini-pipeline-${crypto.randomUUID()}`;
@@ -88,6 +90,8 @@ export async function runCourseResearchPipeline(
   };
 
   try {
+    await keysReady(signal, () => commitCourse("researching", WAITING));
+    commitCourse("researching", "Researching");
     const ai = createGeminiClient();
     const researched = await researchCourseWithNeon(
       ai,
@@ -148,18 +152,21 @@ export async function runChapterPipeline(
   let thoughtLog = "";
 
   try {
+    const commitResearching = (progress: string) =>
+      commit(syncServer, "upsertChapter", {
+        id: chapterId,
+        bookId,
+        number: Number(chapter.number) || 1,
+        title: String(chapter.title),
+        summary,
+        thoughtLog,
+        status: "researching",
+        progress,
+        error: "",
+      });
+    await keysReady(signal, () => commitResearching(WAITING));
+    commitResearching("Researching");
     const ai = createGeminiClient();
-    commit(syncServer, "upsertChapter", {
-      id: chapterId,
-      bookId,
-      number: Number(chapter.number) || 1,
-      title: String(chapter.title),
-      summary,
-      thoughtLog: "",
-      status: "researching",
-      progress: "Researching",
-      error: "",
-    });
 
     const research = (problems: readonly string[]) =>
       researchChapterWithNeon(
@@ -172,17 +179,7 @@ export async function runChapterPipeline(
         { number: Number(chapter.number) || 1, title: String(chapter.title), summary },
         (thoughts) => {
           thoughtLog = thoughts;
-          commit(syncServer, "upsertChapter", {
-            id: chapterId,
-            bookId,
-            number: Number(chapter.number) || 1,
-            title: String(chapter.title),
-            summary,
-            thoughtLog,
-            status: "researching",
-            progress: "Researching",
-            error: "",
-          });
+          commitResearching("Researching");
         },
         signal,
         problems,

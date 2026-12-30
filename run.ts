@@ -15,13 +15,11 @@ const stop = () => server?.kill();
 process.on("exit", stop);
 let app: Bun.Subprocess | undefined;
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => (app ? app.kill() : process.exit(1)));
-// The server reads its keys from 1Password first, and that waits for a person. So this waits as long as the server runs.
 for (let tries = 0; server && !(await isUp()); tries++) {
-  if (server.exitCode !== null) {
+  if (server.exitCode !== null || tries > 150) {
     console.error("The server didn't start. What it says is above.");
     process.exit(1);
   }
-  if (tries === 15) console.log("Waiting for the server. If your keys are in 1Password, unlock it and approve the request.");
   await Bun.sleep(200);
 }
 

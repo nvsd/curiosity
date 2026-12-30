@@ -1,31 +1,9 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createSyncServer, sqliteSyncBackend, SYNC_CORS_HEADERS } from "doomed/server";
 import { starterLibrary } from "./lessons";
 import { runCourseResearchPipeline, runChapterPipeline } from "./server/pipeline";
-import { hasElevenLabsKey } from "./server/voice";
 import { instituteSync } from "./src/sync";
-
-// Read 1Password local .env FIFO named pipe directly into process.env without logging values.
-const envFile = join(import.meta.dir, ".env");
-if (!process.env.GEMINI_API_KEY && existsSync(envFile)) {
-  try {
-    for (const rawLine of readFileSync(envFile, "utf8").split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line || line.startsWith("#")) continue;
-      const eq = line.indexOf("=");
-      if (eq <= 0) continue;
-      const key = line.slice(0, eq).trim();
-      let val = line.slice(eq + 1).trim();
-      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-        val = val.slice(1, -1);
-      }
-      if (key && !process.env[key]) process.env[key] = val;
-    }
-  } catch {
-    // 1Password prompt declined or unavailable
-  }
-}
 
 const PORT = Number(process.env.PORT || 4200);
 const BASE_URL = `http://localhost:${PORT}`;
@@ -116,6 +94,4 @@ const server = Bun.serve({
   websocket: syncServer.websocket,
 });
 
-console.log(
-  `Curiosity's server is at ${server.url} (GEMINI_API_KEY: ${process.env.GEMINI_API_KEY ? "loaded" : "missing"}, Voice: ${hasElevenLabsKey() ? "ElevenLabs" : "Google fallback — set ELEVENLABS_API_KEY for ElevenLabs"})`,
-);
+console.log(`Curiosity's server is at ${server.url}`);
