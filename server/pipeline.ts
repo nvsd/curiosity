@@ -238,8 +238,9 @@ export async function runChapterPipeline(
       error: "",
     });
 
-    // Synthesize Google Voice + Transcribe word alignment in parallel across beats
+    // Voice every part and time its words, all at once
     let completed = 0;
+    let failure: Error | undefined;
     const voiceName = String(book.voice || "Kore");
 
     await Promise.all(
@@ -248,24 +249,20 @@ export async function runChapterPipeline(
           .words.map((w) => w.spoken)
           .join(" ");
 
-        let audioUrl = "";
-        let timingsJson = "[]";
-        let durationMs = b.durationMs;
+        const speak = () => synthesizeVoice(ai, spokenText, voiceName);
+        // A busy voice service often works a moment later. A second failure fails the chapter, so nobody gets a silent one.
+        const voice = await speak()
+          .catch(() => Bun.sleep(3000).then(() => (signal.aborted || failure ? undefined : speak())))
+          .catch((err: unknown) => {
+            console.error(`No voice for "${b.title}":`, err);
+            failure ??= err instanceof Error ? err : new Error(String(err));
+            return undefined;
+          });
+        if (!voice || failure || signal.aborted) return;
 
-        try {
-          const voice = await synthesizeVoice(ai, spokenText, voiceName);
-          const fileName = `${b.id}${voice.ext}`;
-          writeFileSync(join(MEDIA_DIR, fileName), voice.bytes);
-          audioUrl = `${baseUrl}/media/${fileName}`;
-
-          const aligned = alignScriptTimings(b.text, voice.words, voice.durationMs);
-          timingsJson = JSON.stringify(aligned.timings);
-          durationMs = aligned.durationMs;
-        } catch {
-          // Keep estimated word timings if TTS fails
-        }
-
-        if (signal.aborted) return;
+        const fileName = `${b.id}${voice.ext}`;
+        writeFileSync(join(MEDIA_DIR, fileName), voice.bytes);
+        const aligned = alignScriptTimings(b.text, voice.words, voice.durationMs);
         completed++;
         commit(syncServer, "upsertBeat", {
           id: b.id,
@@ -277,9 +274,9 @@ export async function runChapterPipeline(
           imagePrompt: "",
           imageUrl: "",
           layersJson: b.exhibitJson,
-          audioUrl,
-          timingsJson,
-          durationMs,
+          audioUrl: `${baseUrl}/media/${fileName}`,
+          timingsJson: JSON.stringify(aligned.timings),
+          durationMs: aligned.durationMs,
           status: "ready",
         });
 
@@ -296,6 +293,7 @@ export async function runChapterPipeline(
         });
       }),
     );
+    if (failure) throw failure;
   } catch (err) {
     if (signal.aborted) return;
     const message = err instanceof Error ? err.message : String(err);

@@ -27,7 +27,7 @@ export function PlanOf({ book, chapters, onOpenChapter, onStop, onRetry, ...shar
     : book.status === "error"
       ? [{ label: "Remove it", isPlain: true, onPress: onStop }, { label: "Try again", onPress: onRetry }]
       : next
-        ? [{ label: hasBegun ? "Continue" : "Start", onPress: () => onOpenChapter(next.id) }]
+        ? [{ label: next.status === "error" ? "Try again" : hasBegun ? "Continue" : "Start", onPress: () => onOpenChapter(next.id) }]
         : [];
   const count = chapters.length === 1 ? "1 chapter" : `${chapters.length} chapters`;
   return (
@@ -36,7 +36,7 @@ export function PlanOf({ book, chapters, onOpenChapter, onStop, onRetry, ...shar
       summary={book.summary}
       color={colorOf(book.id)}
       status={isLive ? (chapters.length > 0 ? `${count} so far` : book.progress || "Researching") : count}
-      error={book.error}
+      error={book.error || (next?.status === "error" ? next.error || "This chapter couldn’t be made." : "")}
       log={book.thoughtLog}
       isLive={isLive}
       back="Lessons"
